@@ -37,6 +37,12 @@ export interface TeamRosterMember {
   managementRoleTitle?: string;
   workTypeId?: string;
   workType?: string;
+  pmRankId?: string;
+  pmRank?: string;
+  deploymentEngineerRankId?: string;
+  deploymentEngineerRank?: string;
+  projectCategoryId?: string;
+  projectCategory?: string;
   departmentId?: string;
   departmentName?: string;
   countryId?: string;
@@ -104,6 +110,9 @@ export interface TeamRosterMemberPayload {
   engineeringManagerManagementId?: string;
   workTypeId?: string;
   countryId?: string;
+  pmRankId?: string;
+  deploymentEngineerRankId?: string;
+  projectCategoryId?: string;
   /** Legacy text fallbacks when IDs are unavailable. */
   designationCode?: string;
   designation?: string;
@@ -174,6 +183,10 @@ export async function updateTeamManagement(
 
 export async function deleteTeamManagement(id: string): Promise<void> {
   await api.delete(`/team-roster/management/${id}`);
+}
+
+export async function purgeInactiveTeamManagement(id: string): Promise<void> {
+  await api.delete(`/team-roster/management/${id}/permanent`);
 }
 
 export async function uploadTeamManagementPhoto(
@@ -250,6 +263,10 @@ export async function updateTeamRosterMember(
 
 export async function deleteTeamRosterMember(id: string): Promise<void> {
   await api.delete(`/team-roster/members/${id}`);
+}
+
+export async function purgeInactiveTeamRosterMember(id: string): Promise<void> {
+  await api.delete(`/team-roster/members/${id}/permanent`);
 }
 
 export async function uploadTeamRosterMemberPhoto(

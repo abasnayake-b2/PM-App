@@ -6,6 +6,7 @@ import { ResetPasswordPage } from '@/pages/Login/ResetPasswordPage';
 import { ChangePasswordPage } from '@/pages/Account/ChangePasswordPage';
 import { DashboardPage } from '@/pages/Dashboard/DashboardPage';
 import { ProjectsPage } from '@/pages/Projects/ProjectsPage';
+import { ProjectReportsPage } from '@/pages/Projects/ProjectReportsPage';
 import { ProjectCreatePage } from '@/pages/Projects/ProjectCreatePage';
 import { ProjectDetailPage } from '@/pages/ProjectDetail/ProjectDetailPage';
 import { OrganisationPage } from '@/pages/Organisation/OrganisationPage';
@@ -52,6 +53,7 @@ export function AppRouter() {
               <Route path="/assistant" element={<AssistantPage />} />
             </Route>
             <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/reports" element={<ProjectReportsPage />} />
             <Route path="/projects/new" element={<ProjectCreatePage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/issues" element={<IssuesPage />} />

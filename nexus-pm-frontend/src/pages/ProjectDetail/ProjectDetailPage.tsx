@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Calendar, Pencil, Plus, Users } from 'lucide-react';
 import { ProjectUtilisationSection } from '@/components/ProjectUtilisationSection';
 import { RAGIndicator } from '@/components/RAGIndicator';
-import { ProjectForm } from '@/components/ProjectForm';
+import { ProjectForm, rosterTeamOptions } from '@/components/ProjectForm';
 import { ReleaseForm } from '@/components/ReleaseForm';
 import { ProjectBacklogTab } from '@/components/ProjectBacklogTab';
 import { ReleaseBoard } from '@/components/ReleaseBoard';
@@ -25,7 +25,7 @@ import { useAllocations } from '@/hooks/useResources';
 import { useIssues } from '@/hooks/useIssues';
 import { fetchClients } from '@/api/organisations.api';
 import { fetchTeamManagement, fetchTeamRosterMembers } from '@/api/teamRoster.api';
-import { filterEngineeringManagerOptions } from '@/utils/managementRoles';
+import { filterDeliveryManagerOptions, filterEngineeringManagerOptions } from '@/utils/managementRoles';
 import { usePermissions } from '@/hooks/usePermissions';
 import { P } from '@/utils/permissions';
 import { aggregateProjectUtilisation, todayLocalIso } from '@/utils/allocationUi';
@@ -33,8 +33,15 @@ import { projectProgressHint, projectProgressLabel } from '@/utils/projectUi';
 
 type Tab = 'overview' | 'backlog' | 'releases' | 'health' | 'utilisation';
 
-export function ProjectDetailPage() {
-  const { id } = useParams<{ id: string }>();
+interface ProjectDetailPageProps {
+  projectId?: string;
+  /** Render inside a slide-over: no back link, title lives on the panel. */
+  embedded?: boolean;
+}
+
+export function ProjectDetailPage({ projectId, embedded = false }: ProjectDetailPageProps = {}) {
+  const params = useParams<{ id: string }>();
+  const id = projectId ?? params.id;
   const { can, superAdmin } = usePermissions();
   const canEditProject = can(P.PROJECTS_UPDATE);
   const canDeleteProject = can(P.PROJECTS_DELETE);
@@ -97,6 +104,18 @@ export function ProjectDetailPage() {
     () => filterEngineeringManagerOptions(management ?? []),
     [management],
   );
+  const deliveryManagerOptions = useMemo(
+    () => filterDeliveryManagerOptions(management ?? []),
+    [management],
+  );
+  const projectManagerOptions = useMemo(
+    () => rosterTeamOptions(rosterMembers ?? [], 'Project Management'),
+    [rosterMembers],
+  );
+  const deploymentEngineerOptions = useMemo(
+    () => rosterTeamOptions(rosterMembers ?? [], 'Deployment Engineering'),
+    [rosterMembers],
+  );
 
   const { data: clients } = useQuery({
     queryKey: ['clients'],
@@ -110,7 +129,7 @@ export function ProjectDetailPage() {
     }
   }, [project?.ragStatus]);
 
-  if (id === 'new') {
+  if (!embedded && id === 'new') {
     return <Navigate to="/projects/new" replace />;
   }
 
@@ -121,11 +140,13 @@ export function ProjectDetailPage() {
   if (error || !project) {
     return (
       <div>
-        <Link to="/projects" className="inline-flex items-center gap-2 text-sm text-accent hover:underline">
-          <ArrowLeft size={16} />
-          Back to projects
-        </Link>
-        <p className="mt-4 text-danger">Project not found or access denied.</p>
+        {!embedded && (
+          <Link to="/projects" className="inline-flex items-center gap-2 text-sm text-accent hover:underline">
+            <ArrowLeft size={16} />
+            Back to projects
+          </Link>
+        )}
+        <p className={embedded ? 'text-danger' : 'mt-4 text-danger'}>Project not found or access denied.</p>
       </div>
     );
   }
@@ -167,15 +188,17 @@ export function ProjectDetailPage() {
 
   return (
     <div>
-      <Link to="/projects" className="inline-flex items-center gap-2 text-sm text-accent hover:underline">
-        <ArrowLeft size={16} />
-        Back to projects
-      </Link>
+      {!embedded && (
+        <Link to="/projects" className="inline-flex items-center gap-2 text-sm text-accent hover:underline">
+          <ArrowLeft size={16} />
+          Back to projects
+        </Link>
+      )}
 
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+      <div className={`${embedded ? '' : 'mt-4'} flex flex-wrap items-start justify-between gap-4`}>
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold">{project.name}</h1>
+            {!embedded && <h1 className="text-2xl font-bold">{project.name}</h1>}
             <RAGIndicator status={project.ragStatus} />
             {project.archived && (
               <span className="rounded bg-bg3 px-2 py-0.5 text-xs text-text2">
@@ -183,8 +206,8 @@ export function ProjectDetailPage() {
               </span>
             )}
           </div>
-          <p className="mt-1 text-text2">{project.clientName}</p>
-          {(project.projectTypeName || project.workCategoryName || project.product) && (
+          {!embedded && <p className="mt-1 text-text2">{project.clientName}</p>}
+          {!embedded && (project.projectTypeName || project.workCategoryName || project.product) && (
             <p className="mt-1 text-sm text-text2">
               {[
                 project.projectTypeName,
@@ -251,6 +274,9 @@ export function ProjectDetailPage() {
               clients={clients?.map((c) => ({ id: c.id, label: c.name })) ?? []}
               rosterEmployees={rosterEmployees}
               engineeringManagerOptions={engineeringManagerOptions}
+              deliveryManagerOptions={deliveryManagerOptions}
+              projectManagerOptions={projectManagerOptions}
+              deploymentEngineerOptions={deploymentEngineerOptions}
               loading={updateProject.isPending}
               onCancel={() => setEditing(false)}
               onSubmit={(payload) => {
@@ -282,6 +308,22 @@ export function ProjectDetailPage() {
               <div className="flex justify-between">
                 <dt className="text-text2">Engineering manager</dt>
                 <dd>{project.engineeringManagerName ?? '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-text2">Delivery Manager</dt>
+                <dd className="text-right">{project.deliveryManagerName ?? '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-text2">Project Managers</dt>
+                <dd className="text-right">
+                  {project.projectManagers?.map((person) => person.name).join(', ') || '—'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-text2">Deployment Support Engineers</dt>
+                <dd className="text-right">
+                  {project.deploymentSupportEngineers?.map((person) => person.name).join(', ') || '—'}
+                </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-text2">Project lead</dt>

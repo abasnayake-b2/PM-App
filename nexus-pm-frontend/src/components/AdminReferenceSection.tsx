@@ -20,6 +20,18 @@ import {
   createAdminWorkType,
   updateAdminWorkType,
   deleteAdminWorkType,
+  fetchAdminPmRanks,
+  createAdminPmRank,
+  updateAdminPmRank,
+  deleteAdminPmRank,
+  fetchAdminDeploymentEngineerRanks,
+  createAdminDeploymentEngineerRank,
+  updateAdminDeploymentEngineerRank,
+  deleteAdminDeploymentEngineerRank,
+  fetchAdminProjectCategories,
+  createAdminProjectCategory,
+  updateAdminProjectCategory,
+  deleteAdminProjectCategory,
   fetchAdminSkills,
   createAdminSkill,
   updateAdminSkill,
@@ -85,10 +97,17 @@ const REF_TABS: { key: RefTab; label: string; addLabel?: string }[] = [
   { key: 'designations', label: 'Designations' },
   { key: 'work-types', label: 'NTP/GBL' },
   { key: 'skills', label: 'Skills' },
+  { key: 'pm-ranks', label: 'Project Manager rank', addLabel: 'Project Manager rank' },
+  {
+    key: 'deployment-engineer-ranks',
+    label: 'Deployment Engineer rank',
+    addLabel: 'Deployment Engineer rank',
+  },
   { key: 'issue-types', label: 'Issue types' },
   { key: 'task-types', label: 'Task types' },
   { key: 'task-categories', label: 'Task categories', addLabel: 'Task category' },
   { key: 'project-types', label: 'Project types', addLabel: 'Project type' },
+  { key: 'project-categories', label: 'Project categories', addLabel: 'Project category' },
   { key: 'functional-unit-categories', label: 'Functional unit categories', addLabel: 'Functional unit category' },
   { key: 'work-categories', label: 'Functional units', addLabel: 'Functional unit' },
   { key: 'statuses', label: 'Statuses' },
@@ -133,6 +152,9 @@ function gridColumns(tab: RefTab): GridColumn[] {
         { key: 'management', header: 'Type', render: (i) => (i.management ? 'Management' : 'Employee') },
       ];
     case 'work-types':
+    case 'pm-ranks':
+    case 'deployment-engineer-ranks':
+    case 'project-categories':
       return [{ key: 'name', header: 'Name', render: (i) => i.name ?? '—' }];
     case 'skills':
       return [
@@ -275,6 +297,9 @@ function useRefQuery(tab: RefTab) {
     streams: fetchAdminStreams,
     designations: fetchAdminDesignations,
     'work-types': fetchAdminWorkTypes,
+    'pm-ranks': fetchAdminPmRanks,
+    'deployment-engineer-ranks': fetchAdminDeploymentEngineerRanks,
+    'project-categories': fetchAdminProjectCategories,
     skills: fetchAdminSkills,
     'issue-types': fetchAdminIssueTypes,
     'task-types': fetchAdminTaskTypes,
@@ -405,6 +430,9 @@ function ReferenceFormFields({
       {(tab === 'departments' ||
         tab === 'streams' ||
         tab === 'work-types' ||
+        tab === 'pm-ranks' ||
+        tab === 'deployment-engineer-ranks' ||
+        tab === 'project-categories' ||
         tab === 'skills' ||
         tab === 'task-types' ||
         tab === 'task-categories' ||
@@ -593,7 +621,12 @@ export function AdminReferenceSection() {
     if (!items) return [];
     const q = search.toLowerCase();
     const list = search ? items.filter((item) => itemSearchText(item).includes(q)) : [...items];
-    if (tab === 'work-categories') {
+    if (
+      tab === 'work-categories' ||
+      tab === 'pm-ranks' ||
+      tab === 'deployment-engineer-ranks' ||
+      tab === 'project-categories'
+    ) {
       list.sort(
         (a, b) =>
           (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
@@ -614,6 +647,7 @@ export function AdminReferenceSection() {
     qc.invalidateQueries({ queryKey: ['task-types'] });
     qc.invalidateQueries({ queryKey: ['task-categories'] });
     qc.invalidateQueries({ queryKey: ['project-types'] });
+    qc.invalidateQueries({ queryKey: ['project-categories'] });
     qc.invalidateQueries({ queryKey: ['functional-unit-categories'] });
     qc.invalidateQueries({ queryKey: ['work-categories'] });
   };
@@ -644,6 +678,14 @@ export function AdminReferenceSection() {
             );
       case 'work-types':
         return itemId ? updateAdminWorkType(itemId, name) : createAdminWorkType(name);
+      case 'pm-ranks':
+        return itemId ? updateAdminPmRank(itemId, name) : createAdminPmRank(name);
+      case 'deployment-engineer-ranks':
+        return itemId
+          ? updateAdminDeploymentEngineerRank(itemId, name)
+          : createAdminDeploymentEngineerRank(name);
+      case 'project-categories':
+        return itemId ? updateAdminProjectCategory(itemId, name) : createAdminProjectCategory(name);
       case 'skills': {
         const description = ((fd.get('description') as string) || '').trim() || undefined;
         return itemId
@@ -759,6 +801,12 @@ export function AdminReferenceSection() {
           return deleteAdminDesignation(id);
         case 'work-types':
           return deleteAdminWorkType(id);
+        case 'pm-ranks':
+          return deleteAdminPmRank(id);
+        case 'deployment-engineer-ranks':
+          return deleteAdminDeploymentEngineerRank(id);
+        case 'project-categories':
+          return deleteAdminProjectCategory(id);
         case 'skills':
           return deleteAdminSkill(id);
         case 'issue-types':
@@ -818,6 +866,9 @@ export function AdminReferenceSection() {
       {canImportReference &&
         tab !== 'skills' &&
         tab !== 'work-types' &&
+        tab !== 'pm-ranks' &&
+        tab !== 'deployment-engineer-ranks' &&
+        tab !== 'project-categories' &&
         tab !== 'task-types' &&
         tab !== 'task-categories' &&
         tab !== 'project-types' &&

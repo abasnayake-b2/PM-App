@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
 export interface MultiSelectOption {
@@ -14,6 +15,9 @@ interface CheckboxMultiSelectProps {
   placeholder?: string;
   emptyMessage?: string;
   disabled?: boolean;
+  hideLabel?: boolean;
+  compact?: boolean;
+  valueClassName?: string;
   className?: string;
 }
 
@@ -25,16 +29,44 @@ export function CheckboxMultiSelect({
   placeholder = 'Select…',
   emptyMessage = 'No options available',
   disabled = false,
+  hideLabel = false,
+  compact = false,
+  valueClassName = '',
   className = '',
 }: CheckboxMultiSelectProps) {
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<{ top: number; left: number; width: number }>({
+    top: 0,
+    left: 0,
+    width: 0,
+  });
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  const placeMenu = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setMenuStyle({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    placeMenu();
+    const reposition = () => placeMenu();
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    return () => {
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      const target = event.target as Node;
+      if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -56,19 +88,25 @@ export function CheckboxMultiSelect({
 
   return (
     <div ref={containerRef} className={`relative text-sm ${className}`}>
-      <span className="text-text2">{label}</span>
+      {!hideLabel && <span className="text-text2">{label}</span>}
       <button
+        ref={buttonRef}
         type="button"
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
-        className="mt-1 flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-bg3 px-3 py-2 text-left text-sm disabled:opacity-50"
+        className={`${hideLabel ? '' : 'mt-1 '}${compact ? 'px-2 py-1 text-xs' : 'px-3 py-2 text-sm'} flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-bg3 text-left disabled:opacity-50`}
         title={selectedNames.length > 0 ? selectedNames.join(', ') : undefined}
       >
-        <span className={`truncate ${selectedNames.length === 0 ? 'text-text2' : ''}`}>{display}</span>
-        <ChevronDown size={16} className="shrink-0 text-text2" />
+        <span className={`truncate ${selectedNames.length === 0 ? 'text-text2' : valueClassName}`}>{display}</span>
+        <ChevronDown size={compact ? 14 : 16} className="shrink-0 text-text2" />
       </button>
-      {open && (
-        <div className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-border bg-bg2 p-2 shadow-lg">
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{ position: 'fixed', top: menuStyle.top, left: menuStyle.left, width: menuStyle.width, zIndex: 50 }}
+            className="max-h-72 overflow-auto rounded-lg border border-border bg-bg2 p-2 shadow-lg"
+          >
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-border px-2 pb-2">
             <span className="text-xs font-medium uppercase tracking-wide text-text2">{label}</span>
             {selectedIds.length > 0 && (
@@ -98,8 +136,9 @@ export function CheckboxMultiSelect({
               </label>
             ))
           )}
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

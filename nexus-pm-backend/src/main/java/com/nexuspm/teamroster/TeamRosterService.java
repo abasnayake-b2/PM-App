@@ -1,6 +1,12 @@
 package com.nexuspm.teamroster;
 
 import com.nexuspm.auth.repository.UserAuthRepository;
+import com.nexuspm.lookup.entity.DeploymentEngineerRank;
+import com.nexuspm.lookup.entity.PmRank;
+import com.nexuspm.lookup.entity.ProjectCategory;
+import com.nexuspm.lookup.repository.WorkCategoryDirectorRepository;
+import com.nexuspm.lookup.repository.WorkCategoryManagerRepository;
+import com.nexuspm.report.repository.EmCapacityPlanRepository;
 import com.nexuspm.organisation.entity.Country;
 import com.nexuspm.organisation.repository.CountryRepository;
 import com.nexuspm.project.repository.ProjectRepository;
@@ -61,6 +67,9 @@ public class TeamRosterService {
 
     private final TeamManagementRepository managementRepository;
     private final ProjectRepository projectRepository;
+    private final EmCapacityPlanRepository emCapacityPlanRepository;
+    private final WorkCategoryManagerRepository workCategoryManagerRepository;
+    private final WorkCategoryDirectorRepository workCategoryDirectorRepository;
     private final TeamImportBatchRepository importBatchRepository;
     private final EmployeeRepository employeeRepository;
     private final DesignationRepository designationRepository;
@@ -648,6 +657,48 @@ public class TeamRosterService {
     }
 
     @Transactional
+    public void purgeInactiveManagement(UUID id) {
+        TeamManagement entity = managementRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("NOT_FOUND", "Management record not found", 404));
+        if (!"INACTIVE".equalsIgnoreCase(entity.getStatus())) {
+            throw new BusinessException(
+                    "VALIDATION",
+                    "Only inactive managers can be permanently deleted",
+                    400);
+        }
+        Employee linked = employeeRepository.findByTeamManagementId(id).orElse(null);
+        if (linked != null && linked.getId().equals(SecurityUtils.currentUserId())) {
+            throw new BusinessException("VALIDATION", "You cannot permanently delete your own account", 400);
+        }
+        String managementPicture = entity.getProfilePicture();
+        String employeePicture = linked != null ? linked.getProfilePicture() : null;
+        UUID linkedEmployeeId = linked != null ? linked.getId() : null;
+
+        managementRepository.clearSupervisorReferences(id);
+        projectRepository.clearEngineeringManagerManagement(id);
+        projectRepository.clearDeliveryManagerManagement(id);
+        emCapacityPlanRepository.deleteByEngineeringManagerId(id);
+        workCategoryManagerRepository.deleteByEngineeringManagerId(id);
+        workCategoryDirectorRepository.deleteByDirectorId(id);
+        employeeRepository.clearEngineeringManagerManagement(id);
+        employeeRepository.clearTeamManagementLink(id);
+        entityManager.flush();
+
+        if (linkedEmployeeId != null) {
+            employeeCleanupService.detachEmployeesForDeletion(List.of(linkedEmployeeId));
+            employeeRepository.deleteAllById(List.of(linkedEmployeeId));
+            entityManager.flush();
+        }
+
+        managementRepository.deleteAllById(List.of(id));
+        entityManager.flush();
+        profilePictureStorageService.deleteIfPresent(managementPicture);
+        if (employeePicture != null && !employeePicture.equals(managementPicture)) {
+            profilePictureStorageService.deleteIfPresent(employeePicture);
+        }
+    }
+
+    @Transactional
     public TeamManagementResponse uploadManagementPhoto(UUID id, MultipartFile file) {
         TeamManagement entity = managementRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("NOT_FOUND", "Management record not found", 404));
@@ -733,6 +784,27 @@ public class TeamRosterService {
             auth.setActive(false);
             userAuthRepository.save(auth);
         });
+    }
+
+    @Transactional
+    public void purgeInactiveMember(UUID id) {
+        if (id.equals(SecurityUtils.currentUserId())) {
+            throw new BusinessException("VALIDATION", "You cannot permanently delete your own account", 400);
+        }
+        Employee entity = employeeRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("NOT_FOUND", "Employee not found", 404));
+        ensureRosterEmployee(entity);
+        if (!"INACTIVE".equalsIgnoreCase(entity.getStatus())) {
+            throw new BusinessException(
+                    "VALIDATION",
+                    "Only inactive employees can be permanently deleted",
+                    400);
+        }
+        String picture = entity.getProfilePicture();
+        employeeCleanupService.detachEmployeesForDeletion(List.of(id));
+        employeeRepository.deleteAllById(List.of(id));
+        entityManager.flush();
+        profilePictureStorageService.deleteIfPresent(picture);
     }
 
     @Transactional
@@ -1455,9 +1527,48 @@ public class TeamRosterService {
                 indexDesignations(),
                 indexStreams(),
                 managementRepository.findAll());
+        applyTeamRank(entity, request);
+        applyProjectCategory(entity, request);
         if (request.getStatus() != null && !request.getStatus().isBlank()) {
             entity.setStatus(request.getStatus().trim().toUpperCase());
         }
+    }
+
+    private void applyTeamRank(Employee entity, TeamRosterMemberRequest request) {
+        String team = normalizeNameKey(entity.getStream() != null ? entity.getStream().getName() : null);
+        if ("project management".equals(team)) {
+            entity.setDeploymentEngineerRank(null);
+            entity.setPmRank(request.getPmRankId() == null
+                    ? null
+                    : requireRank(PmRank.class, request.getPmRankId(), "Project Manager rank"));
+            return;
+        }
+        if ("deployment engineering".equals(team)) {
+            entity.setPmRank(null);
+            entity.setDeploymentEngineerRank(request.getDeploymentEngineerRankId() == null
+                    ? null
+                    : requireRank(
+                            DeploymentEngineerRank.class,
+                            request.getDeploymentEngineerRankId(),
+                            "Deployment Engineer rank"));
+            return;
+        }
+        entity.setPmRank(null);
+        entity.setDeploymentEngineerRank(null);
+    }
+
+    private void applyProjectCategory(Employee entity, TeamRosterMemberRequest request) {
+        entity.setProjectCategory(request.getProjectCategoryId() == null
+                ? null
+                : requireRank(ProjectCategory.class, request.getProjectCategoryId(), "Project category"));
+    }
+
+    private <T> T requireRank(Class<T> type, UUID id, String label) {
+        T rank = entityManager.find(type, id);
+        if (rank == null) {
+            throw new BusinessException("NOT_FOUND", label + " not found", 400);
+        }
+        return rank;
     }
 
     private void recordManagerAssignment(Employee employee, LocalDate fromDate, String source) {
@@ -1863,6 +1974,16 @@ public class TeamRosterService {
                         : null)
                 .workTypeId(employee.getWorkType() != null ? employee.getWorkType().getId() : null)
                 .workType(EmployeeRosterRefs.workTypeName(employee))
+                .pmRankId(employee.getPmRank() != null ? employee.getPmRank().getId() : null)
+                .pmRank(employee.getPmRank() != null ? employee.getPmRank().getName() : null)
+                .deploymentEngineerRankId(employee.getDeploymentEngineerRank() != null
+                        ? employee.getDeploymentEngineerRank().getId()
+                        : null)
+                .deploymentEngineerRank(employee.getDeploymentEngineerRank() != null
+                        ? employee.getDeploymentEngineerRank().getName()
+                        : null)
+                .projectCategoryId(employee.getProjectCategory() != null ? employee.getProjectCategory().getId() : null)
+                .projectCategory(employee.getProjectCategory() != null ? employee.getProjectCategory().getName() : null)
                 .departmentId(employee.getDepartment() != null ? employee.getDepartment().getId() : null)
                 .departmentName(EmployeeRosterRefs.departmentName(employee))
                 .countryId(employee.getCountry() != null ? employee.getCountry().getId() : null)

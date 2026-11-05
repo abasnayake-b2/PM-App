@@ -83,6 +83,7 @@ export function AppShell() {
     pathInGroup(location.pathname, PROJECT_MANAGEMENT_PATHS),
   );
   const [backlogOpen, setBacklogOpen] = useState(() => location.pathname.startsWith('/issues'));
+  const [projectsOpen, setProjectsOpen] = useState(() => location.pathname.startsWith('/projects'));
   const [organizationOpen, setOrganizationOpen] = useState(() =>
     pathInGroup(location.pathname, ORGANIZATION_PATHS),
   );
@@ -102,6 +103,9 @@ export function AppShell() {
     }
     if (location.pathname.startsWith('/issues')) {
       setBacklogOpen(true);
+    }
+    if (location.pathname.startsWith('/projects')) {
+      setProjectsOpen(true);
     }
     if (pathInGroup(location.pathname, ORGANIZATION_PATHS)) {
       setOrganizationOpen(true);
@@ -172,10 +176,27 @@ export function AppShell() {
             onToggle={() => setProjectManagementOpen((current) => !current)}
           >
             {can(P.PROJECTS_VIEW) && (
-            <NavLink to="/projects" className={linkClass}>
-              <FolderKanban size={18} />
-              Projects
-            </NavLink>
+            <div>
+              <button
+                type="button"
+                onClick={() => setProjectsOpen((current) => !current)}
+                className="nav-link w-full"
+              >
+                <FolderKanban size={18} />
+                <span className="flex-1 text-left">Projects</span>
+                {projectsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {projectsOpen && (
+                <div className="ml-7 mt-1 space-y-1">
+                  <NavLink to="/projects" end className={linkClass}>
+                    Projects
+                  </NavLink>
+                  <NavLink to="/projects/reports" className={linkClass}>
+                    Reports
+                  </NavLink>
+                </div>
+              )}
+            </div>
             )}
             {can(P.ISSUES_VIEW) && (
             <div>

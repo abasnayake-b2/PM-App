@@ -24,6 +24,12 @@ public class TeamRosterMemberResponse {
     private String managementRoleTitle;
     private UUID workTypeId;
     private String workType;
+    private UUID pmRankId;
+    private String pmRank;
+    private UUID deploymentEngineerRankId;
+    private String deploymentEngineerRank;
+    private UUID projectCategoryId;
+    private String projectCategory;
     private UUID departmentId;
     private String departmentName;
     private UUID countryId;

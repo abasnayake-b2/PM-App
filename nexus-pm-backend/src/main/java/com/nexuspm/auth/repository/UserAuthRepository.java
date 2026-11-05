@@ -2,7 +2,9 @@ package com.nexuspm.auth.repository;
 
 import com.nexuspm.auth.entity.UserAuth;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +33,10 @@ public interface UserAuthRepository extends JpaRepository<UserAuth, UUID> {
     Optional<UserAuth> findByEmployeeId(UUID employeeId);
 
     boolean existsByEmployeeId(UUID employeeId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM UserAuth ua WHERE ua.employee.id IN :employeeIds")
+    void deleteByEmployeeIdIn(@Param("employeeIds") List<UUID> employeeIds);
 
     @Query("""
             SELECT ua FROM UserAuth ua

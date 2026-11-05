@@ -10,6 +10,7 @@ import {
   useCreateTeamManagement,
   useUpdateTeamManagement,
   useDeleteTeamManagement,
+  usePurgeInactiveTeamManagement,
   useUploadTeamManagementPhoto,
   useDeleteTeamManagementPhoto,
   useDemoteManagementToEmployee,
@@ -20,7 +21,11 @@ import { P } from '@/utils/permissions';
 import { EMPLOYMENT_TYPE_OPTIONS } from '@/utils/employmentType';
 import { useDepartments } from '@/hooks/useEmployees';
 import type { TeamManagement } from '@/api/teamRoster.api';
-import { partitionManagementRoster, partitionManagersByType } from '@/utils/managementRoles';
+import {
+  isDeploymentEngineeringManager,
+  partitionManagementRoster,
+  partitionManagersByType,
+} from '@/utils/managementRoles';
 
 const inputClass =
   'mt-1 w-full rounded-lg border border-border bg-bg3 px-3 py-2 text-sm outline-none focus:border-accent';
@@ -340,6 +345,10 @@ function ManagementForm({
   );
 }
 
+function isInactiveStatus(status?: string | null) {
+  return (status ?? '').toUpperCase() === 'INACTIVE';
+}
+
 function ManagementRosterGrid({
   title,
   description,
@@ -348,10 +357,12 @@ function ManagementRosterGrid({
   search,
   canManageHierarchy,
   canDemote,
+  purgePending,
   onSelect,
   onEdit,
   onDemote,
   onDeactivate,
+  onPermanentDelete,
 }: {
   title: string;
   description: string;
@@ -360,19 +371,55 @@ function ManagementRosterGrid({
   search: string;
   canManageHierarchy: boolean;
   canDemote: boolean;
+  purgePending: boolean;
   onSelect: (row: TeamManagement) => void;
   onEdit: (row: TeamManagement) => void;
   onDemote: (row: TeamManagement) => void;
   onDeactivate: (row: TeamManagement) => void;
+  onPermanentDelete: (row: TeamManagement) => void;
 }) {
+  const [statusTab, setStatusTab] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const cellClass = 'whitespace-nowrap px-4 py-2';
   const colCount = canManageHierarchy ? 10 : 9;
+  const activeRows = rows.filter((row) => !isInactiveStatus(row.status));
+  const inactiveRows = rows.filter((row) => isInactiveStatus(row.status));
+  const visibleRows = statusTab === 'INACTIVE' ? inactiveRows : activeRows;
+  const emptyText =
+    statusTab === 'INACTIVE'
+      ? search
+        ? `No inactive ${title.toLowerCase()} records matching "${search}".`
+        : `No inactive ${title.toLowerCase()} records.`
+      : emptyMessage;
 
   return (
     <section className="space-y-3">
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
         <p className="text-sm text-text2">{description}</p>
+      </div>
+      <div className="border-b border-border">
+        <nav className="-mb-px flex gap-6">
+          {(
+            [
+              { key: 'ACTIVE' as const, label: 'Active', count: activeRows.length },
+              { key: 'INACTIVE' as const, label: 'Inactive', count: inactiveRows.length },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusTab(tab.key)}
+              className={`border-b-2 pb-2 text-sm font-medium transition ${
+                statusTab === tab.key
+                  ? 'border-accent text-accent'
+                  : 'border-transparent text-text2 hover:text-text'
+              }`}
+            >
+              {tab.label}
+              <span className="ml-1.5 tabular-nums text-text2">({tab.count})</span>
+            </button>
+          ))}
+        </nav>
       </div>
       <div className="rounded-xl border border-border">
         <div className="max-h-[min(50vh,520px)] overflow-auto">
@@ -392,7 +439,7 @@ function ManagementRosterGrid({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => (
+              {visibleRows.map((row, index) => (
                 <tr key={row.id} className="border-t border-border hover:bg-bg2/50">
                   <td className={`${cellClass} text-center text-xs tabular-nums text-text2`}>{index + 1}</td>
                   <td className={cellClass}>
@@ -425,7 +472,7 @@ function ManagementRosterGrid({
                         >
                           <Pencil size={16} />
                         </button>
-                        {canDemote && (
+                        {statusTab === 'ACTIVE' && canDemote && (
                           <button
                             type="button"
                             onClick={() => onDemote(row)}
@@ -435,7 +482,7 @@ function ManagementRosterGrid({
                             <ArrowDownLeft size={16} />
                           </button>
                         )}
-                        {row.status === 'ACTIVE' && (
+                        {statusTab === 'ACTIVE' && !isInactiveStatus(row.status) && (
                           <button
                             type="button"
                             onClick={() => onDeactivate(row)}
@@ -445,15 +492,26 @@ function ManagementRosterGrid({
                             <Trash2 size={16} />
                           </button>
                         )}
+                        {statusTab === 'INACTIVE' && (
+                          <button
+                            type="button"
+                            onClick={() => onPermanentDelete(row)}
+                            disabled={purgePending}
+                            className="rounded p-1 text-danger hover:bg-danger/10 disabled:opacity-50"
+                            title="Permanently delete"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   )}
                 </tr>
               ))}
-              {rows.length === 0 && (
+              {visibleRows.length === 0 && (
                 <tr>
                   <td colSpan={colCount} className="px-4 py-8 text-center text-text2">
-                    {emptyMessage}
+                    {emptyText}
                   </td>
                 </tr>
               )}
@@ -461,7 +519,8 @@ function ManagementRosterGrid({
           </table>
         </div>
         <p className="border-t border-border px-4 py-2 text-xs text-text2">
-          {rows.length} {title.toLowerCase()} record{rows.length !== 1 ? 's' : ''}
+          {visibleRows.length} {statusTab === 'INACTIVE' ? 'inactive' : 'active'}{' '}
+          {title.toLowerCase()} record{visibleRows.length !== 1 ? 's' : ''}
           {search ? ` matching "${search}"` : ''}
         </p>
       </div>
@@ -484,6 +543,7 @@ export function ManagementPage() {
   const createRow = useCreateTeamManagement();
   const updateRow = useUpdateTeamManagement(editing?.id ?? '');
   const deleteRow = useDeleteTeamManagement();
+  const purgeRow = usePurgeInactiveTeamManagement();
   const demoteRow = useDemoteManagementToEmployee();
 
   useEffect(() => {
@@ -524,23 +584,52 @@ export function ManagementPage() {
         if (selected?.id === row.id) setSelected(null);
       },
       onError: (err) => {
-        const message = isAxiosError(err)
-          ? (err.response?.data as { detail?: string })?.detail || err.message
-          : 'Failed to deactivate management record.';
-        window.alert(message);
+        window.alert(apiErrorMessage(err));
       },
     });
   };
 
-  const groups = useMemo(() => partitionManagementRoster(rows ?? []), [rows]);
+  const handlePermanentDelete = (row: TeamManagement) => {
+    if (
+      !window.confirm(
+        `Permanently delete ${row.fullName}? This cannot be undone. The management record and any linked login are removed.`,
+      )
+    ) {
+      return;
+    }
+    purgeRow.mutate(row.id, {
+      onSuccess: () => {
+        if (selected?.id === row.id) setSelected(null);
+      },
+      onError: (err) => window.alert(apiErrorMessage(err)),
+    });
+  };
+
+  const groups = useMemo(() => {
+    const partitioned = partitionManagementRoster(rows ?? []);
+    const deploymentEngineering: TeamManagement[] = [];
+    const takeDeployment = (row: TeamManagement) => {
+      if (!isDeploymentEngineeringManager(row)) return false;
+      deploymentEngineering.push(row);
+      return true;
+    };
+    return {
+      ...partitioned,
+      engineering: partitioned.engineering.filter((row) => !takeDeployment(row)),
+      other: partitioned.other.filter((row) => !takeDeployment(row)),
+      deploymentEngineering,
+    };
+  }, [rows]);
   const gridProps = {
     search,
     canManageHierarchy,
     canDemote,
+    purgePending: purgeRow.isPending,
     onSelect: setSelected,
     onEdit: openEdit,
     onDemote: openDemote,
     onDeactivate: handleDeactivate,
+    onPermanentDelete: handlePermanentDelete,
   };
 
   return (
@@ -608,6 +697,17 @@ export function ManagementPage() {
             {...gridProps}
           />
           <ManagementRosterGrid
+            title="Deployment Engineering Managers"
+            description="Managers in the Deployment Engineering department, including deployment support engineering managers."
+            rows={groups.deploymentEngineering}
+            emptyMessage={
+              search
+                ? `No deployment engineering manager records matching "${search}".`
+                : 'No deployment engineering manager records yet.'
+            }
+            {...gridProps}
+          />
+          <ManagementRosterGrid
             title="Delivery Managers"
             description="Software delivery managers and other delivery management roles."
             rows={groups.delivery}
@@ -647,6 +747,9 @@ export function ManagementPage() {
           canEdit={canManageHierarchy}
           onClose={() => setSelected(null)}
           onEdit={() => openEdit(selected)}
+          onPermanentDelete={
+            isInactiveStatus(selected.status) ? () => handlePermanentDelete(selected) : undefined
+          }
         />
       )}
 

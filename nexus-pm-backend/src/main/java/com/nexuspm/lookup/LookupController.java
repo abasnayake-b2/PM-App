@@ -3,6 +3,7 @@ package com.nexuspm.lookup;
 import com.nexuspm.lookup.entity.IssueStatus;
 import com.nexuspm.lookup.entity.IssueType;
 import com.nexuspm.lookup.entity.Priority;
+import com.nexuspm.lookup.entity.ProjectCategory;
 import com.nexuspm.lookup.entity.ProjectType;
 import com.nexuspm.lookup.entity.TaskCategory;
 import com.nexuspm.lookup.entity.TaskType;
@@ -50,6 +51,12 @@ public class LookupController {
     @PreAuthorize("isAuthenticated()")
     public List<ProjectType> listProjectTypes() {
         return lookupService.listProjectTypes();
+    }
+
+    @GetMapping("/project-categories")
+    @PreAuthorize("isAuthenticated()")
+    public List<ProjectCategory> listProjectCategories() {
+        return lookupService.listProjectCategories();
     }
 
     @GetMapping("/work-categories")

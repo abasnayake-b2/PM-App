@@ -1,14 +1,14 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
-import { Download, GanttChart, LayoutGrid, Table, Users } from 'lucide-react';
+import { Download, GanttChart, LayoutGrid, Table, Upload, Users } from 'lucide-react';
 import { AllocationTimeline } from '@/components/AllocationTimeline';
 import { ResourceAllocationCard } from '@/components/ResourceAllocationCard';
 import { ResourceAllocationGrid } from '@/components/ResourceAllocationGrid';
 import { TeamMemberPanel } from '@/components/TeamMemberPanel';
 import { useCapacity, useAllocations, useUpdateAllocation } from '@/hooks/useResources';
 import { useDepartments } from '@/hooks/useEmployees';
-import { exportCapacityTimeline } from '@/api/resources.api';
+import { exportCapacityTimeline, importCapacityTimeline } from '@/api/resources.api';
 import { fetchRosterDesignations, fetchRosterStreams } from '@/api/rosterLookups.api';
 import { fetchEngineeringManagers, fetchTeamManagement } from '@/api/teamRoster.api';
 import { useIssues } from '@/hooks/useIssues';
@@ -67,8 +67,13 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
   const [toDate, setToDate] = useState(defaults.to);
   const [selectedRow, setSelectedRow] = useState<Capacity | null>(null);
   const [panelEditAllocationId, setPanelEditAllocationId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const importInputRef = useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
   const [dragSaveError, setDragSaveError] = useState<string | null>(null);
   const updateAllocation = useUpdateAllocation();
 
@@ -195,6 +200,38 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
       setExportError('Failed to export timeline Excel.');
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function handleImportTimeline(file: File) {
+    setExportError(null);
+    setImportMessage(null);
+    setImportErrors([]);
+    setImporting(true);
+    try {
+      const result = await importCapacityTimeline(file);
+        const updated = result.updated ?? 0;
+        const created = result.created ?? 0;
+        const unchanged = result.unchanged ?? 0;
+        const changed = updated + created;
+        setImportMessage(
+          changed === 0 && unchanged === 0
+            ? 'No utilization values were updated.'
+            : `Replaced existing allocations with the file. Wrote ${created} and removed ${updated}.`,
+        );
+      setImportErrors(result.errors ?? []);
+      if (updated > 0 || created > 0) {
+        await queryClient.invalidateQueries({ queryKey: ['capacity'] });
+        await queryClient.invalidateQueries({ queryKey: ['allocations'] });
+      }
+    } catch (error) {
+      const data = isAxiosError(error)
+        ? (error.response?.data as { detail?: string; message?: string } | undefined)
+        : undefined;
+      setExportError(data?.detail || data?.message || 'Failed to import the utilization Excel.');
+    } finally {
+      setImporting(false);
+      if (importInputRef.current) importInputRef.current.value = '';
     }
   }
 
@@ -399,15 +436,40 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
         </span>
 
         {(timelineOnly || view === 'timeline') && (
-          <button
-            type="button"
-            onClick={handleExportTimeline}
-            disabled={exporting || isLoading || filteredCapacity.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg3 px-3 py-2 text-sm font-medium text-text hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Download size={14} />
-            {exporting ? 'Exporting…' : 'Export Excel'}
-          </button>
+          <>
+            {can(P.ALLOCATIONS_UPDATE) && (
+              <>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void handleImportTimeline(file);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  disabled={importing}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg3 px-3 py-2 text-sm font-medium text-text hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Upload size={14} />
+                  {importing ? 'Importing…' : 'Import Excel'}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleExportTimeline}
+              disabled={exporting || isLoading || filteredCapacity.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg3 px-3 py-2 text-sm font-medium text-text hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Download size={14} />
+              {exporting ? 'Exporting…' : 'Export Excel'}
+            </button>
+          </>
         )}
       </div>
 
@@ -417,6 +479,14 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
       </p>
 
       {exportError && <p className="mt-3 text-sm text-danger">{exportError}</p>}
+      {importMessage && <p className="mt-3 text-sm text-text">{importMessage}</p>}
+      {importErrors.length > 0 && (
+        <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-danger">
+          {importErrors.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      )}
 
       {isLoading && <p className="mt-6 text-text2">Loading allocation data…</p>}
       {error && <p className="mt-6 text-danger">Failed to load capacity data.</p>}

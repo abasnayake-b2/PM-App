@@ -1,21 +1,27 @@
 package com.nexuspm.admin;
 
 import com.nexuspm.lookup.IssueTypeCatalog;
+import com.nexuspm.lookup.entity.DeploymentEngineerRank;
 import com.nexuspm.lookup.entity.FunctionalUnitCategory;
 import com.nexuspm.lookup.entity.IssueStatus;
 import com.nexuspm.lookup.entity.IssueType;
 import com.nexuspm.lookup.entity.Priority;
 import com.nexuspm.lookup.entity.ProjectType;
 import com.nexuspm.lookup.entity.TaskCategory;
+import com.nexuspm.lookup.entity.PmRank;
+import com.nexuspm.lookup.entity.ProjectCategory;
 import com.nexuspm.lookup.entity.TaskType;
 import com.nexuspm.lookup.dto.WorkCategoryResponse;
 import com.nexuspm.lookup.entity.WorkCategory;
 import com.nexuspm.lookup.entity.WorkCategoryDirector;
 import com.nexuspm.lookup.entity.WorkCategoryManager;
+import com.nexuspm.lookup.repository.DeploymentEngineerRankRepository;
 import com.nexuspm.lookup.repository.FunctionalUnitCategoryRepository;
 import com.nexuspm.lookup.repository.WorkCategoryDirectorRepository;
 import com.nexuspm.lookup.repository.IssueStatusRepository;
 import com.nexuspm.lookup.repository.IssueTypeRepository;
+import com.nexuspm.lookup.repository.PmRankRepository;
+import com.nexuspm.lookup.repository.ProjectCategoryRepository;
 import com.nexuspm.lookup.repository.PriorityRepository;
 import com.nexuspm.lookup.repository.ProjectTypeRepository;
 import com.nexuspm.lookup.repository.TaskCategoryRepository;
@@ -66,6 +72,9 @@ public class ReferenceDataService {
     private final StreamRepository streamRepository;
     private final WorkTypeRepository workTypeRepository;
     private final SkillRepository skillRepository;
+    private final PmRankRepository pmRankRepository;
+    private final DeploymentEngineerRankRepository deploymentEngineerRankRepository;
+    private final ProjectCategoryRepository projectCategoryRepository;
     private final DesignationRepository designationRepository;
     private final RoleRepository roleRepository;
     private final IssueTypeRepository issueTypeRepository;
@@ -894,6 +903,149 @@ public class ReferenceDataService {
     @Transactional
     public void deleteSkill(UUID id) {
         skillRepository.deleteById(id);
+    }
+
+    @Cacheable(cacheNames = CacheNames.PM_RANKS, key = "'all'")
+    @Transactional(readOnly = true)
+    public List<PmRank> listPmRanks() {
+        return auditNameEnricher.enrichAll(pmRankRepository.findAllByOrderBySortOrderAscNameAsc());
+    }
+
+    @CacheEvict(cacheNames = CacheNames.PM_RANKS, allEntries = true)
+    @Transactional
+    public PmRank createPmRank(String name) {
+        String trimmed = name.trim();
+        if (pmRankRepository.findByNameIgnoreCase(trimmed).isPresent()) {
+            throw new BusinessException("DUPLICATE", "Project Manager rank already exists", 400);
+        }
+        PmRank rank = new PmRank();
+        rank.setId(UUID.randomUUID());
+        rank.setName(trimmed);
+        rank.setSortOrder(nextSortOrder(pmRankRepository.findTopByOrderBySortOrderDesc().map(PmRank::getSortOrder).orElse(0)));
+        return auditNameEnricher.enrich(pmRankRepository.save(rank));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.PM_RANKS, allEntries = true)
+    @Transactional
+    public PmRank updatePmRank(UUID id, String name) {
+        PmRank rank = pmRankRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("NOT_FOUND", "Project Manager rank not found", 404));
+        String trimmed = name.trim();
+        pmRankRepository.findByNameIgnoreCase(trimmed)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    throw new BusinessException("DUPLICATE", "Project Manager rank already exists", 400);
+                });
+        rank.setName(trimmed);
+        return auditNameEnricher.enrich(pmRankRepository.save(rank));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.PM_RANKS, allEntries = true)
+    @Transactional
+    public void deletePmRank(UUID id) {
+        if (!pmRankRepository.existsById(id)) {
+            throw new BusinessException("NOT_FOUND", "Project Manager rank not found", 404);
+        }
+        pmRankRepository.deleteById(id);
+    }
+
+    @Cacheable(cacheNames = CacheNames.DEPLOYMENT_ENGINEER_RANKS, key = "'all'")
+    @Transactional(readOnly = true)
+    public List<DeploymentEngineerRank> listDeploymentEngineerRanks() {
+        return auditNameEnricher.enrichAll(
+                deploymentEngineerRankRepository.findAllByOrderBySortOrderAscNameAsc());
+    }
+
+    @CacheEvict(cacheNames = CacheNames.DEPLOYMENT_ENGINEER_RANKS, allEntries = true)
+    @Transactional
+    public DeploymentEngineerRank createDeploymentEngineerRank(String name) {
+        String trimmed = name.trim();
+        if (deploymentEngineerRankRepository.findByNameIgnoreCase(trimmed).isPresent()) {
+            throw new BusinessException("DUPLICATE", "Deployment Engineer rank already exists", 400);
+        }
+        DeploymentEngineerRank rank = new DeploymentEngineerRank();
+        rank.setId(UUID.randomUUID());
+        rank.setName(trimmed);
+        rank.setSortOrder(nextSortOrder(
+                deploymentEngineerRankRepository.findTopByOrderBySortOrderDesc()
+                        .map(DeploymentEngineerRank::getSortOrder)
+                        .orElse(0)));
+        return auditNameEnricher.enrich(deploymentEngineerRankRepository.save(rank));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.DEPLOYMENT_ENGINEER_RANKS, allEntries = true)
+    @Transactional
+    public DeploymentEngineerRank updateDeploymentEngineerRank(UUID id, String name) {
+        DeploymentEngineerRank rank = deploymentEngineerRankRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("NOT_FOUND", "Deployment Engineer rank not found", 404));
+        String trimmed = name.trim();
+        deploymentEngineerRankRepository.findByNameIgnoreCase(trimmed)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    throw new BusinessException("DUPLICATE", "Deployment Engineer rank already exists", 400);
+                });
+        rank.setName(trimmed);
+        return auditNameEnricher.enrich(deploymentEngineerRankRepository.save(rank));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.DEPLOYMENT_ENGINEER_RANKS, allEntries = true)
+    @Transactional
+    public void deleteDeploymentEngineerRank(UUID id) {
+        if (!deploymentEngineerRankRepository.existsById(id)) {
+            throw new BusinessException("NOT_FOUND", "Deployment Engineer rank not found", 404);
+        }
+        deploymentEngineerRankRepository.deleteById(id);
+    }
+
+    @Cacheable(cacheNames = CacheNames.PROJECT_CATEGORIES, key = "'all'")
+    @Transactional(readOnly = true)
+    public List<ProjectCategory> listProjectCategories() {
+        return auditNameEnricher.enrichAll(projectCategoryRepository.findAllByOrderBySortOrderAscNameAsc());
+    }
+
+    @CacheEvict(cacheNames = CacheNames.PROJECT_CATEGORIES, allEntries = true)
+    @Transactional
+    public ProjectCategory createProjectCategory(String name) {
+        String trimmed = name.trim();
+        if (projectCategoryRepository.findByNameIgnoreCase(trimmed).isPresent()) {
+            throw new BusinessException("DUPLICATE", "Project category already exists", 400);
+        }
+        ProjectCategory category = new ProjectCategory();
+        category.setId(UUID.randomUUID());
+        category.setName(trimmed);
+        category.setSortOrder(nextSortOrder(
+                projectCategoryRepository.findTopByOrderBySortOrderDesc()
+                        .map(ProjectCategory::getSortOrder)
+                        .orElse(0)));
+        return auditNameEnricher.enrich(projectCategoryRepository.save(category));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.PROJECT_CATEGORIES, allEntries = true)
+    @Transactional
+    public ProjectCategory updateProjectCategory(UUID id, String name) {
+        ProjectCategory category = projectCategoryRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("NOT_FOUND", "Project category not found", 404));
+        String trimmed = name.trim();
+        projectCategoryRepository.findByNameIgnoreCase(trimmed)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    throw new BusinessException("DUPLICATE", "Project category already exists", 400);
+                });
+        category.setName(trimmed);
+        return auditNameEnricher.enrich(projectCategoryRepository.save(category));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.PROJECT_CATEGORIES, allEntries = true)
+    @Transactional
+    public void deleteProjectCategory(UUID id) {
+        if (!projectCategoryRepository.existsById(id)) {
+            throw new BusinessException("NOT_FOUND", "Project category not found", 404);
+        }
+        projectCategoryRepository.deleteById(id);
+    }
+
+    private static int nextSortOrder(int currentMax) {
+        return currentMax + 1;
     }
 
     private static String trimToNull(String value) {

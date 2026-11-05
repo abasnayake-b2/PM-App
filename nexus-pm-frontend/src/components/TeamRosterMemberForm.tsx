@@ -1,8 +1,11 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
+import { fetchProjectCategories } from '@/api/lookup.api';
 import { fetchCountries } from '@/api/organisations.api';
 import {
+  fetchDeploymentEngineerRanks,
+  fetchPmRanks,
   fetchRosterDesignations,
   fetchRosterSkills,
   fetchRosterStreams,
@@ -157,6 +160,18 @@ export function TeamRosterMemberForm({
     queryKey: ['roster-skills'],
     queryFn: fetchRosterSkills,
   });
+  const { data: pmRanks = [] } = useQuery({
+    queryKey: ['pm-ranks'],
+    queryFn: fetchPmRanks,
+  });
+  const { data: deploymentEngineerRanks = [] } = useQuery({
+    queryKey: ['deployment-engineer-ranks'],
+    queryFn: fetchDeploymentEngineerRanks,
+  });
+  const { data: projectCategories = [] } = useQuery({
+    queryKey: ['project-categories'],
+    queryFn: fetchProjectCategories,
+  });
 
   const managerGroups = useMemo(() => {
     const active = managers.filter((m) => (m.status ?? 'ACTIVE').toUpperCase() !== 'INACTIVE');
@@ -218,6 +233,11 @@ export function TeamRosterMemberForm({
 
   const [designationId, setDesignationId] = useState(() => resolveDesignationId(initial, designations));
   const [streamId, setStreamId] = useState(() => resolveStreamId(initial, streams));
+  const [projectCategoryId, setProjectCategoryId] = useState(initial?.projectCategoryId ?? '');
+  const [pmRankId, setPmRankId] = useState(initial?.pmRankId ?? '');
+  const [deploymentEngineerRankId, setDeploymentEngineerRankId] = useState(
+    initial?.deploymentEngineerRankId ?? '',
+  );
   const [workTypeId, setWorkTypeId] = useState(() => resolveWorkTypeId(initial, workTypes));
   const [countryId, setCountryId] = useState(() => resolveCountryId(initial, countries));
   const [emManagementId, setEmManagementId] = useState(() => resolveEmManagementId(initial, managers));
@@ -240,6 +260,12 @@ export function TeamRosterMemberForm({
   useEffect(() => {
     setStreamId(resolveStreamId(initial, streams));
   }, [streams, initial]);
+
+  useEffect(() => {
+    setPmRankId(initial?.pmRankId ?? '');
+    setDeploymentEngineerRankId(initial?.deploymentEngineerRankId ?? '');
+    setProjectCategoryId(initial?.projectCategoryId ?? '');
+  }, [initial]);
 
   useEffect(() => {
     setWorkTypeId(resolveWorkTypeId(initial, workTypes));
@@ -268,6 +294,13 @@ export function TeamRosterMemberForm({
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : undefined;
   };
+
+  const selectedTeamKey = (streams.find((s) => s.id === streamId)?.name ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+  const showPmRank = selectedTeamKey === 'project management';
+  const showDeploymentRank = selectedTeamKey === 'deployment engineering';
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -303,6 +336,9 @@ export function TeamRosterMemberForm({
       engineeringManagerManagementId: emManagementId || undefined,
       workTypeId: workTypeId || undefined,
       countryId: !isRawId(countryId) ? countryId || undefined : undefined,
+      pmRankId: showPmRank ? pmRankId || undefined : undefined,
+      deploymentEngineerRankId: showDeploymentRank ? deploymentEngineerRankId || undefined : undefined,
+      projectCategoryId: projectCategoryId || undefined,
       designationCode: designation?.code ?? parsedDesignation?.code ?? str('designationCode'),
       designation: designation?.name ?? parsedDesignation?.name ?? str('designation'),
       teamName: stream?.name ?? str('teamName'),
@@ -461,6 +497,51 @@ export function TeamRosterMemberForm({
           ))}
         </select>
       </label>
+      <label className="block text-sm">
+        <span className="text-text2">Project category</span>
+        <select
+          value={projectCategoryId}
+          onChange={(e) => setProjectCategoryId(e.target.value)}
+          className={selectClass}
+        >
+          <option value="">Select project category…</option>
+          {projectCategories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {showPmRank && (
+        <label className="block text-sm">
+          <span className="text-text2">PM rank</span>
+          <select value={pmRankId} onChange={(e) => setPmRankId(e.target.value)} className={selectClass}>
+            <option value="">Select PM rank…</option>
+            {pmRanks.map((rank) => (
+              <option key={rank.id} value={rank.id}>
+                {rank.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {showDeploymentRank && (
+        <label className="block text-sm">
+          <span className="text-text2">Deployment Engineer rank</span>
+          <select
+            value={deploymentEngineerRankId}
+            onChange={(e) => setDeploymentEngineerRankId(e.target.value)}
+            className={selectClass}
+          >
+            <option value="">Select Deployment Engineer rank…</option>
+            {deploymentEngineerRanks.map((rank) => (
+              <option key={rank.id} value={rank.id}>
+                {rank.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="block text-sm">
         <span className="text-text2">Manager</span>
         <select

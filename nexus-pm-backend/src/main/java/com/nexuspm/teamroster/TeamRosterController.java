@@ -72,6 +72,13 @@ public class TeamRosterController {
         teamRosterService.deleteManagement(id);
     }
 
+    @DeleteMapping("/management/{id}/permanent")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@perm.can('TEAM_DELETE')")
+    public void purgeInactiveManagement(@PathVariable UUID id) {
+        teamRosterService.purgeInactiveManagement(id);
+    }
+
     @GetMapping("/management/{id}/photo")
     @PreAuthorize("@perm.canAny('TEAM_VIEW', 'ORG_STRUCTURE_VIEW')")
     public ResponseEntity<Resource> getManagementPhoto(@PathVariable UUID id) {
@@ -154,6 +161,13 @@ public class TeamRosterController {
     @PreAuthorize("@perm.can('TEAM_DELETE')")
     public void deleteMember(@PathVariable UUID id) {
         teamRosterService.deleteMember(id);
+    }
+
+    @DeleteMapping("/members/{id}/permanent")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@perm.can('TEAM_DELETE')")
+    public void purgeInactiveMember(@PathVariable UUID id) {
+        teamRosterService.purgeInactiveMember(id);
     }
 
     @GetMapping("/members/{id}/photo")

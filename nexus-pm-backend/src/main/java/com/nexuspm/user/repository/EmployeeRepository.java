@@ -362,6 +362,14 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             """)
     void clearEngineeringManagerManagement(@Param("managementId") UUID managementId);
 
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE Employee e
+            SET e.teamManagement = NULL
+            WHERE e.teamManagement.id = :managementId
+            """)
+    void clearTeamManagementLink(@Param("managementId") UUID managementId);
+
     @Modifying
     @Query(value = "DELETE FROM employee_role WHERE employee_id IN (:employeeIds)", nativeQuery = true)
     void deleteRoleLinks(@Param("employeeIds") List<UUID> employeeIds);

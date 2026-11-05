@@ -2,8 +2,9 @@ import { FormEvent, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Project } from '@/types';
 import type { CreateProjectPayload, UpdateProjectPayload } from '@/hooks/useProjects';
+import { CheckboxMultiSelect } from '@/components/CheckboxMultiSelect';
 import { ClientHierarchySelect, type ClientHierarchyValue } from '@/components/ClientHierarchySelect';
-import { fetchProjectTypes, fetchWorkCategories } from '@/api/lookup.api';
+import { fetchProjectCategories, fetchProjectTypes, fetchWorkCategories } from '@/api/lookup.api';
 import { compareByPriority } from '@/utils/allocationSummary';
 
 export interface ProjectFormOption {
@@ -13,11 +14,26 @@ export interface ProjectFormOption {
   supervisorName?: string;
 }
 
+export function rosterTeamOptions(
+  members: { id: string; fullName: string; status?: string; teamName?: string }[],
+  teamName: string,
+): ProjectFormOption[] {
+  const key = teamName.trim().toLowerCase();
+  return members
+    .filter((member) => (member.status ?? '').toUpperCase() === 'ACTIVE')
+    .filter((member) => (member.teamName ?? '').trim().toLowerCase() === key)
+    .map((member) => ({ id: member.id, label: member.fullName }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
 interface ProjectFormProps {
   mode: 'create' | 'edit';
   clients?: ProjectFormOption[];
   rosterEmployees: ProjectFormOption[];
   engineeringManagerOptions: ProjectFormOption[];
+  deliveryManagerOptions: ProjectFormOption[];
+  projectManagerOptions: ProjectFormOption[];
+  deploymentEngineerOptions: ProjectFormOption[];
   initial?: Project;
   initialHierarchy?: ClientHierarchyValue;
   loading?: boolean;
@@ -33,11 +49,27 @@ function readOptionalId(fd: FormData, name: string): string | null {
   return value || null;
 }
 
+function peopleOptions(
+  options: ProjectFormOption[],
+  selected: { id: string; name: string }[] | undefined,
+) {
+  const byId = new Map(options.map((option) => [option.id, option.label]));
+  for (const person of selected ?? []) {
+    if (!byId.has(person.id)) byId.set(person.id, person.name);
+  }
+  return [...byId.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function ProjectForm({
   mode,
   clients,
   rosterEmployees,
   engineeringManagerOptions,
+  deliveryManagerOptions,
+  projectManagerOptions,
+  deploymentEngineerOptions,
   initial,
   initialHierarchy,
   loading,
@@ -54,12 +86,26 @@ export function ProjectForm({
   const [engineeringManagerManagementId, setEngineeringManagerManagementId] = useState(
     initial?.engineeringManagerManagementId ?? '',
   );
+  const [deliveryManagerManagementId, setDeliveryManagerManagementId] = useState(
+    initial?.deliveryManagerManagementId ?? '',
+  );
+  const [projectManagerIds, setProjectManagerIds] = useState(
+    () => initial?.projectManagers?.map((person) => person.id) ?? [],
+  );
+  const [deploymentEngineerIds, setDeploymentEngineerIds] = useState(
+    () => initial?.deploymentSupportEngineers?.map((person) => person.id) ?? [],
+  );
   const [projectTypeId, setProjectTypeId] = useState(initial?.projectTypeId ?? '');
+  const [projectCategoryId, setProjectCategoryId] = useState(initial?.projectCategoryId ?? '');
   const [workCategoryId, setWorkCategoryId] = useState(initial?.workCategoryId ?? '');
 
   const { data: projectTypes = [] } = useQuery({
     queryKey: ['project-types'],
     queryFn: fetchProjectTypes,
+  });
+  const { data: projectCategories = [] } = useQuery({
+    queryKey: ['project-categories'],
+    queryFn: fetchProjectCategories,
   });
   const { data: workCategories = [] } = useQuery({
     queryKey: ['work-categories'],
@@ -119,11 +165,15 @@ export function ProjectForm({
         name: (fd.get('name') as string).trim(),
         product: (fd.get('product') as string).trim() || undefined,
         projectTypeId: projectTypeId || undefined,
+        projectCategoryId: projectCategoryId || undefined,
         workCategoryId: workCategoryId || undefined,
         jiraProjectKey: (fd.get('jiraProjectKey') as string).trim() || undefined,
         leadEmployeeId: fd.get('leadEmployeeId') as string,
         architectEmployeeId: readOptionalId(fd, 'architectEmployeeId') ?? undefined,
         engineeringManagerManagementId: engineeringManagerManagementId || undefined,
+        deliveryManagerManagementId: deliveryManagerManagementId || undefined,
+        projectManagerEmployeeIds: projectManagerIds,
+        deploymentEngineerEmployeeIds: deploymentEngineerIds,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         budgetCurrency: (fd.get('budgetCurrency') as string) || undefined,
@@ -138,11 +188,15 @@ export function ProjectForm({
       name: (fd.get('name') as string).trim(),
       product: (fd.get('product') as string).trim() || null,
       projectTypeId: projectTypeId || null,
+      projectCategoryId: projectCategoryId || null,
       workCategoryId: workCategoryId || null,
       jiraProjectKey: (fd.get('jiraProjectKey') as string).trim() || null,
       leadEmployeeId: (fd.get('leadEmployeeId') as string) || undefined,
       architectEmployeeId: readOptionalId(fd, 'architectEmployeeId'),
       engineeringManagerManagementId: engineeringManagerManagementId || null,
+      deliveryManagerManagementId: deliveryManagerManagementId || null,
+      projectManagerEmployeeIds: projectManagerIds,
+      deploymentEngineerEmployeeIds: deploymentEngineerIds,
       startDate: startDate || null,
       endDate: endDate || null,
       status: (fd.get('status') as string) || undefined,
@@ -221,6 +275,24 @@ export function ProjectForm({
         </label>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm">
+          <span className="text-text2">Project category</span>
+          <select
+            className={inputClass}
+            value={projectCategoryId}
+            onChange={(e) => setProjectCategoryId(e.target.value)}
+          >
+            <option value="">Select project category…</option>
+            {projectCategories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       {mode === 'create' && (
         clients ? (
           <label className="block text-sm">
@@ -274,6 +346,46 @@ export function ProjectForm({
             title="Derived from the engineering manager’s supervisor. Change the EM’s supervisor in Org Structure to move projects."
           />
         </label>
+      </div>
+
+      <label className="block text-sm">
+        <span className="text-text2">Delivery Manager</span>
+        <select
+          className={inputClass}
+          value={deliveryManagerManagementId}
+          onChange={(e) => setDeliveryManagerManagementId(e.target.value)}
+        >
+          <option value="">{mode === 'edit' ? 'None' : 'Select delivery manager…'}</option>
+          {deliveryManagerOptions.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+          {deliveryManagerManagementId &&
+            !deliveryManagerOptions.some((option) => option.id === deliveryManagerManagementId) &&
+            initial?.deliveryManagerName && (
+              <option value={deliveryManagerManagementId}>{initial.deliveryManagerName}</option>
+            )}
+        </select>
+      </label>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <CheckboxMultiSelect
+          label="Project Managers"
+          options={peopleOptions(projectManagerOptions, initial?.projectManagers)}
+          selectedIds={projectManagerIds}
+          onChange={setProjectManagerIds}
+          placeholder="Select project managers…"
+          emptyMessage="No one on the Project Management team"
+        />
+        <CheckboxMultiSelect
+          label="Deployment Support Engineers"
+          options={peopleOptions(deploymentEngineerOptions, initial?.deploymentSupportEngineers)}
+          selectedIds={deploymentEngineerIds}
+          onChange={setDeploymentEngineerIds}
+          placeholder="Select deployment support engineers…"
+          emptyMessage="No one on the Deployment Engineering team"
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

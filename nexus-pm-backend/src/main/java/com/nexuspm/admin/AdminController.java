@@ -5,9 +5,12 @@ import com.nexuspm.issue.field.IssueFieldDefinitionService;
 import com.nexuspm.issue.field.dto.CreateIssueFieldDefinitionRequest;
 import com.nexuspm.issue.field.dto.IssueFieldDefinitionResponse;
 import com.nexuspm.issue.field.dto.UpdateIssueFieldDefinitionRequest;
+import com.nexuspm.lookup.entity.DeploymentEngineerRank;
 import com.nexuspm.lookup.entity.FunctionalUnitCategory;
 import com.nexuspm.lookup.entity.IssueStatus;
 import com.nexuspm.lookup.entity.IssueType;
+import com.nexuspm.lookup.entity.PmRank;
+import com.nexuspm.lookup.entity.ProjectCategory;
 import com.nexuspm.lookup.entity.Priority;
 import com.nexuspm.lookup.entity.ProjectType;
 import com.nexuspm.lookup.entity.TaskCategory;
@@ -265,6 +268,86 @@ public class AdminController {
     @PreAuthorize("@perm.can('REFERENCE_DELETE')")
     public void deleteSkill(@PathVariable UUID id) {
         referenceDataService.deleteSkill(id);
+    }
+
+    @GetMapping("/reference/pm-ranks")
+    @PreAuthorize("@perm.can('REFERENCE_VIEW')")
+    public List<PmRank> listPmRanks() {
+        return referenceDataService.listPmRanks();
+    }
+
+    @PostMapping("/reference/pm-ranks")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@perm.can('REFERENCE_CREATE')")
+    public PmRank createPmRank(@Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.createPmRank(request.getName());
+    }
+
+    @PutMapping("/reference/pm-ranks/{id}")
+    @PreAuthorize("@perm.can('REFERENCE_UPDATE')")
+    public PmRank updatePmRank(@PathVariable UUID id, @Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.updatePmRank(id, request.getName());
+    }
+
+    @DeleteMapping("/reference/pm-ranks/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@perm.can('REFERENCE_DELETE')")
+    public void deletePmRank(@PathVariable UUID id) {
+        referenceDataService.deletePmRank(id);
+    }
+
+    @GetMapping("/reference/deployment-engineer-ranks")
+    @PreAuthorize("@perm.can('REFERENCE_VIEW')")
+    public List<DeploymentEngineerRank> listDeploymentEngineerRanks() {
+        return referenceDataService.listDeploymentEngineerRanks();
+    }
+
+    @PostMapping("/reference/deployment-engineer-ranks")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@perm.can('REFERENCE_CREATE')")
+    public DeploymentEngineerRank createDeploymentEngineerRank(@Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.createDeploymentEngineerRank(request.getName());
+    }
+
+    @PutMapping("/reference/deployment-engineer-ranks/{id}")
+    @PreAuthorize("@perm.can('REFERENCE_UPDATE')")
+    public DeploymentEngineerRank updateDeploymentEngineerRank(
+            @PathVariable UUID id, @Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.updateDeploymentEngineerRank(id, request.getName());
+    }
+
+    @DeleteMapping("/reference/deployment-engineer-ranks/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@perm.can('REFERENCE_DELETE')")
+    public void deleteDeploymentEngineerRank(@PathVariable UUID id) {
+        referenceDataService.deleteDeploymentEngineerRank(id);
+    }
+
+    @GetMapping("/reference/project-categories")
+    @PreAuthorize("@perm.can('REFERENCE_VIEW')")
+    public List<ProjectCategory> listProjectCategories() {
+        return referenceDataService.listProjectCategories();
+    }
+
+    @PostMapping("/reference/project-categories")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@perm.can('REFERENCE_CREATE')")
+    public ProjectCategory createProjectCategory(@Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.createProjectCategory(request.getName());
+    }
+
+    @PutMapping("/reference/project-categories/{id}")
+    @PreAuthorize("@perm.can('REFERENCE_UPDATE')")
+    public ProjectCategory updateProjectCategory(
+            @PathVariable UUID id, @Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.updateProjectCategory(id, request.getName());
+    }
+
+    @DeleteMapping("/reference/project-categories/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@perm.can('REFERENCE_DELETE')")
+    public void deleteProjectCategory(@PathVariable UUID id) {
+        referenceDataService.deleteProjectCategory(id);
     }
 
     @GetMapping("/reference/roles")

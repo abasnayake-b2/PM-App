@@ -181,6 +181,63 @@ export async function deleteAdminWorkType(id: string): Promise<void> {
   await api.delete(`${base}/work-types/${id}`);
 }
 
+export async function fetchAdminPmRanks(): Promise<ReferenceItem[]> {
+  const { data } = await api.get<ReferenceItem[]>(`${base}/pm-ranks`);
+  return data;
+}
+
+export async function createAdminPmRank(name: string): Promise<ReferenceItem> {
+  const { data } = await api.post<ReferenceItem>(`${base}/pm-ranks`, { name });
+  return data;
+}
+
+export async function updateAdminPmRank(id: string, name: string): Promise<ReferenceItem> {
+  const { data } = await api.put<ReferenceItem>(`${base}/pm-ranks/${id}`, { name });
+  return data;
+}
+
+export async function deleteAdminPmRank(id: string): Promise<void> {
+  await api.delete(`${base}/pm-ranks/${id}`);
+}
+
+export async function fetchAdminDeploymentEngineerRanks(): Promise<ReferenceItem[]> {
+  const { data } = await api.get<ReferenceItem[]>(`${base}/deployment-engineer-ranks`);
+  return data;
+}
+
+export async function createAdminDeploymentEngineerRank(name: string): Promise<ReferenceItem> {
+  const { data } = await api.post<ReferenceItem>(`${base}/deployment-engineer-ranks`, { name });
+  return data;
+}
+
+export async function updateAdminDeploymentEngineerRank(id: string, name: string): Promise<ReferenceItem> {
+  const { data } = await api.put<ReferenceItem>(`${base}/deployment-engineer-ranks/${id}`, { name });
+  return data;
+}
+
+export async function deleteAdminDeploymentEngineerRank(id: string): Promise<void> {
+  await api.delete(`${base}/deployment-engineer-ranks/${id}`);
+}
+
+export async function fetchAdminProjectCategories(): Promise<ReferenceItem[]> {
+  const { data } = await api.get<ReferenceItem[]>(`${base}/project-categories`);
+  return data;
+}
+
+export async function createAdminProjectCategory(name: string): Promise<ReferenceItem> {
+  const { data } = await api.post<ReferenceItem>(`${base}/project-categories`, { name });
+  return data;
+}
+
+export async function updateAdminProjectCategory(id: string, name: string): Promise<ReferenceItem> {
+  const { data } = await api.put<ReferenceItem>(`${base}/project-categories/${id}`, { name });
+  return data;
+}
+
+export async function deleteAdminProjectCategory(id: string): Promise<void> {
+  await api.delete(`${base}/project-categories/${id}`);
+}
+
 export async function fetchAdminSkills(): Promise<ReferenceItem[]> {
   const { data } = await api.get<ReferenceItem[]>(`${base}/skills`);
   return data;

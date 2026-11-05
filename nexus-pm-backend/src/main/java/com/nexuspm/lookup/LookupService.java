@@ -3,6 +3,7 @@ package com.nexuspm.lookup;
 import com.nexuspm.lookup.entity.IssueStatus;
 import com.nexuspm.lookup.entity.IssueType;
 import com.nexuspm.lookup.entity.Priority;
+import com.nexuspm.lookup.entity.ProjectCategory;
 import com.nexuspm.lookup.entity.ProjectType;
 import com.nexuspm.lookup.entity.TaskCategory;
 import com.nexuspm.lookup.entity.TaskType;
@@ -14,6 +15,7 @@ import com.nexuspm.lookup.repository.IssueStatusRepository;
 import com.nexuspm.lookup.repository.WorkCategoryDirectorRepository;
 import com.nexuspm.lookup.repository.IssueTypeRepository;
 import com.nexuspm.lookup.repository.PriorityRepository;
+import com.nexuspm.lookup.repository.ProjectCategoryRepository;
 import com.nexuspm.lookup.repository.ProjectTypeRepository;
 import com.nexuspm.lookup.repository.TaskCategoryRepository;
 import com.nexuspm.lookup.repository.TaskTypeRepository;
@@ -43,6 +45,7 @@ public class LookupService {
     private final TaskTypeRepository taskTypeRepository;
     private final TaskCategoryRepository taskCategoryRepository;
     private final ProjectTypeRepository projectTypeRepository;
+    private final ProjectCategoryRepository projectCategoryRepository;
     private final WorkCategoryRepository workCategoryRepository;
     private final WorkCategoryManagerRepository workCategoryManagerRepository;
     private final WorkCategoryDirectorRepository workCategoryDirectorRepository;
@@ -75,6 +78,12 @@ public class LookupService {
     @Transactional(readOnly = true)
     public List<ProjectType> listProjectTypes() {
         return projectTypeRepository.findAllByOrderBySortOrderAscNameAsc();
+    }
+
+    @Cacheable(cacheNames = CacheNames.PROJECT_CATEGORIES, key = "'all'")
+    @Transactional(readOnly = true)
+    public List<ProjectCategory> listProjectCategories() {
+        return projectCategoryRepository.findAllByOrderBySortOrderAscNameAsc();
     }
 
     @Cacheable(cacheNames = CacheNames.WORK_CATEGORIES, key = "'all'")

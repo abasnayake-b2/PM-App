@@ -6,6 +6,7 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -17,6 +18,8 @@ public class ProjectResponse {
     private String product;
     private UUID projectTypeId;
     private String projectTypeName;
+    private UUID projectCategoryId;
+    private String projectCategoryName;
     private UUID workCategoryId;
     private String workCategoryName;
     private String jiraProjectKey;
@@ -42,6 +45,10 @@ public class ProjectResponse {
     private String vpName;
     private UUID engineeringManagerManagementId;
     private String engineeringManagerName;
+    private UUID deliveryManagerManagementId;
+    private String deliveryManagerName;
+    private List<ProjectMemberRef> projectManagers;
+    private List<ProjectMemberRef> deploymentSupportEngineers;
     private BigDecimal budgetAmount;
     private String budgetCurrency;
     private int teamSize;

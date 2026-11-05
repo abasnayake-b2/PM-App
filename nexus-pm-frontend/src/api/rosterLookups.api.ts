@@ -48,3 +48,19 @@ export async function fetchRosterSkills(): Promise<RosterSkill[]> {
   const { data } = await api.get<RosterSkill[]>('/skills');
   return data;
 }
+
+export interface RosterRank {
+  id: string;
+  name: string;
+  sortOrder?: number;
+}
+
+export async function fetchPmRanks(): Promise<RosterRank[]> {
+  const { data } = await api.get<RosterRank[]>('/pm-ranks');
+  return data;
+}
+
+export async function fetchDeploymentEngineerRanks(): Promise<RosterRank[]> {
+  const { data } = await api.get<RosterRank[]>('/deployment-engineer-ranks');
+  return data;
+}

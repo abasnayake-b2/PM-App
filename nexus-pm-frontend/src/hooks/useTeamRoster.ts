@@ -7,11 +7,13 @@ import {
   createTeamManagement,
   updateTeamManagement,
   deleteTeamManagement,
+  purgeInactiveTeamManagement,
   uploadTeamManagementPhoto,
   deleteTeamManagementPhoto,
   createTeamRosterMember,
   updateTeamRosterMember,
   deleteTeamRosterMember,
+  purgeInactiveTeamRosterMember,
   uploadTeamRosterMemberPhoto,
   deleteTeamRosterMemberPhoto,
   importTeamManagement,
@@ -143,6 +145,21 @@ export function useDeleteTeamManagement() {
   });
 }
 
+export function usePurgeInactiveTeamManagement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: purgeInactiveTeamManagement,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['team-management'] });
+      qc.invalidateQueries({ queryKey: ['team-roster-members'] });
+      qc.invalidateQueries({ queryKey: ['manager-assignments'] });
+      qc.invalidateQueries({ queryKey: ['allocations'] });
+      qc.invalidateQueries({ queryKey: ['capacity'] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+}
+
 export function useUploadTeamManagementPhoto(id: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -188,6 +205,20 @@ export function useDeleteTeamRosterMember() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['team-roster-members'] });
       qc.invalidateQueries({ queryKey: ['manager-assignments'] });
+    },
+  });
+}
+
+export function usePurgeInactiveTeamRosterMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: purgeInactiveTeamRosterMember,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['team-roster-members'] });
+      qc.invalidateQueries({ queryKey: ['manager-assignments'] });
+      qc.invalidateQueries({ queryKey: ['allocations'] });
+      qc.invalidateQueries({ queryKey: ['capacity'] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
     },
   });
 }

@@ -1,4 +1,4 @@
-import { Briefcase, Clock, Mail, MapPin, Pencil, User, X } from 'lucide-react';
+import { Briefcase, Clock, Mail, MapPin, Pencil, Trash2, User, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { TeamRosterMember } from '@/api/teamRoster.api';
 import { ResourceAvatar } from '@/components/ResourceAvatar';
@@ -8,6 +8,7 @@ interface TeamRosterMemberPanelProps {
   canEdit?: boolean;
   onClose: () => void;
   onEdit?: () => void;
+  onPermanentDelete?: () => void;
 }
 
 function displayValue(value?: string | null) {
@@ -77,8 +78,22 @@ function SkillChips({ skills }: { skills?: string[] }) {
   );
 }
 
-export function TeamRosterMemberPanel({ member, canEdit, onClose, onEdit }: TeamRosterMemberPanelProps) {
+export function TeamRosterMemberPanel({
+  member,
+  canEdit,
+  onClose,
+  onEdit,
+  onPermanentDelete,
+}: TeamRosterMemberPanelProps) {
   const subtitle = [member.designationCode, member.designation].filter(Boolean).join(' · ') || 'Employee';
+  const teamKey = (member.teamName ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const rank =
+    teamKey === 'project management'
+      ? member.pmRank
+      : teamKey === 'deployment engineering'
+        ? member.deploymentEngineerRank
+        : undefined;
+  const showRank = teamKey === 'project management' || teamKey === 'deployment engineering';
 
   return (
     <>
@@ -121,6 +136,8 @@ export function TeamRosterMemberPanel({ member, canEdit, onClose, onEdit }: Team
               <DetailField label="Designation code" value={member.designationCode} />
               <DetailField label="Designation" value={member.designation} />
               <DetailField label="Team" value={member.teamName} />
+              <DetailField label="Project category" value={member.projectCategory} />
+              {showRank && <DetailField label="Rank" value={rank} />}
               <DetailField label="Manager" value={member.engineeringManagerName} />
               <DetailField label="Employment type" value={member.employmentType} />
             </dl>
@@ -180,17 +197,29 @@ export function TeamRosterMemberPanel({ member, canEdit, onClose, onEdit }: Team
           )}
         </div>
 
-        {canEdit && onEdit && (
-          <div className="border-t border-border p-5">
-            <button
-              type="button"
-              onClick={onEdit}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium hover:opacity-90"
-              style={{ color: 'var(--accent-fg)' }}
-            >
-              <Pencil size={16} />
-              Edit employee
-            </button>
+        {canEdit && (onEdit || onPermanentDelete) && (
+          <div className="space-y-2 border-t border-border p-5">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium hover:opacity-90"
+                style={{ color: 'var(--accent-fg)' }}
+              >
+                <Pencil size={16} />
+                Edit employee
+              </button>
+            )}
+            {onPermanentDelete && (
+              <button
+                type="button"
+                onClick={onPermanentDelete}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-danger/40 px-4 py-2.5 text-sm font-medium text-danger hover:bg-danger/10"
+              >
+                <Trash2 size={16} />
+                Permanently delete
+              </button>
+            )}
           </div>
         )}
       </aside>

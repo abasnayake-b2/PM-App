@@ -70,12 +70,19 @@ export interface Country {
   deleted?: boolean;
 }
 
+export interface ProjectPerson {
+  id: string;
+  name: string;
+}
+
 export interface Project {
   id: string;
   name: string;
   product?: string;
   projectTypeId?: string;
   projectTypeName?: string;
+  projectCategoryId?: string;
+  projectCategoryName?: string;
   workCategoryId?: string;
   workCategoryName?: string;
   jiraProjectKey?: string;
@@ -98,6 +105,10 @@ export interface Project {
   vpName?: string;
   engineeringManagerManagementId?: string;
   engineeringManagerName?: string;
+  deliveryManagerManagementId?: string;
+  deliveryManagerName?: string;
+  projectManagers?: ProjectPerson[];
+  deploymentSupportEngineers?: ProjectPerson[];
   teamSize?: number;
   backlogItemCount?: number;
   issuesWithoutUtilizationCount?: number;

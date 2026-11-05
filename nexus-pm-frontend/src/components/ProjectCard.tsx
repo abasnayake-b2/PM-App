@@ -4,6 +4,7 @@ import type { Project } from '@/types';
 
 interface ProjectCardProps {
   project: Project;
+  onOpen?: (projectId: string) => void;
 }
 
 function orgPath(project: Project): string {
@@ -11,12 +12,11 @@ function orgPath(project: Project): string {
   return parts.length > 0 ? parts.join(' › ') : '—';
 }
 
-export function ProjectCard({ project }: ProjectCardProps) {
-  return (
-    <Link
-      to={`/projects/${project.id}`}
-      className="block rounded-xl border border-border bg-bg2 p-5 transition hover:border-accent/50 hover:shadow-md"
-    >
+export function ProjectCard({ project, onOpen }: ProjectCardProps) {
+  const className =
+    'block w-full rounded-xl border border-border bg-bg2 p-5 text-left transition hover:border-accent/50 hover:shadow-md';
+  const body = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-semibold">{project.name}</h3>
@@ -54,6 +54,20 @@ export function ProjectCard({ project }: ProjectCardProps) {
           <dd className="tabular-nums font-semibold">{project.issuesWithoutUtilizationCount ?? 0}</dd>
         </div>
       </dl>
+    </>
+  );
+
+  if (onOpen) {
+    return (
+      <button type="button" onClick={() => onOpen(project.id)} className={className}>
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <Link to={`/projects/${project.id}`} className={className}>
+      {body}
     </Link>
   );
 }

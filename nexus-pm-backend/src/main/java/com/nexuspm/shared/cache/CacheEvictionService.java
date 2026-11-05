@@ -34,6 +34,9 @@ public class CacheEvictionService {
         evict(CacheNames.DESIGNATIONS);
         evict(CacheNames.SKILLS);
         evict(CacheNames.WORK_TYPES);
+        evict(CacheNames.PM_RANKS);
+        evict(CacheNames.PROJECT_CATEGORIES);
+        evict(CacheNames.DEPLOYMENT_ENGINEER_RANKS);
         evict(CacheNames.ROLES);
         evict(CacheNames.PRIORITIES);
         evict(CacheNames.ISSUE_TYPES);

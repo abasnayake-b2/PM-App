@@ -1,5 +1,8 @@
 package com.nexuspm.user.entity;
 
+import com.nexuspm.lookup.entity.DeploymentEngineerRank;
+import com.nexuspm.lookup.entity.PmRank;
+import com.nexuspm.lookup.entity.ProjectCategory;
 import com.nexuspm.organisation.entity.Country;
 import com.nexuspm.shared.entity.AuditableEntity;
 import com.nexuspm.teamroster.entity.TeamImportBatch;
@@ -49,6 +52,18 @@ public class Employee extends AuditableEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "work_type_id")
     private WorkType workType;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pm_rank_id")
+    private PmRank pmRank;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "deployment_engineer_rank_id")
+    private DeploymentEngineerRank deploymentEngineerRank;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "project_category_id")
+    private ProjectCategory projectCategory;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "country_id")

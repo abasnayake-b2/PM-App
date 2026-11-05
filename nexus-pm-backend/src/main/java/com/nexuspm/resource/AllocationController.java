@@ -1,5 +1,6 @@
 package com.nexuspm.resource;
 
+import com.nexuspm.resource.dto.AllocationImportResult;
 import com.nexuspm.resource.dto.AllocationResponse;
 import com.nexuspm.resource.dto.CapacityResponse;
 import com.nexuspm.resource.dto.CreateAllocationRequest;
@@ -14,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -30,6 +32,7 @@ public class AllocationController {
 
     private final AllocationService allocationService;
     private final AllocationTimelineExportService allocationTimelineExportService;
+    private final AllocationTimelineImportService allocationTimelineImportService;
 
     @GetMapping
     @PreAuthorize("@perm.can('ALLOCATIONS_VIEW')")
@@ -83,6 +86,12 @@ public class AllocationController {
                 .contentType(MediaType.parseMediaType(
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(body);
+    }
+
+    @PostMapping(value = "/capacity/timeline/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@perm.can('ALLOCATIONS_UPDATE')")
+    public AllocationImportResult importTimeline(@RequestParam("file") MultipartFile file) {
+        return allocationTimelineImportService.importUtilization(file);
     }
 
     @GetMapping("/roster-resources")

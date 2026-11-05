@@ -30,7 +30,12 @@ export function useProjects(
     vpManagementId?: string;
     engineeringManagerManagementId?: string;
     projectTypeId?: string;
+    projectCategoryId?: string;
     workCategoryId?: string;
+    deliveryManagerManagementId?: string;
+    projectManagerEmployeeId?: string;
+    deploymentEngineerEmployeeId?: string;
+    architectEmployeeId?: string;
     q?: string;
     includeArchived?: boolean;
     size?: number;

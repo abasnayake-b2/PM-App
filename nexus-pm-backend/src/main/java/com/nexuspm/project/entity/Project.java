@@ -1,5 +1,6 @@
 package com.nexuspm.project.entity;
 
+import com.nexuspm.lookup.entity.ProjectCategory;
 import com.nexuspm.lookup.entity.ProjectType;
 import com.nexuspm.lookup.entity.WorkCategory;
 import com.nexuspm.organisation.entity.Client;
@@ -38,6 +39,10 @@ public class Project extends AuditableEntity {
     private ProjectType projectType;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "project_category_id")
+    private ProjectCategory projectCategory;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "work_category_id")
     private WorkCategory workCategory;
 
@@ -56,6 +61,10 @@ public class Project extends AuditableEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "engineering_manager_management_id")
     private TeamManagement engineeringManagerManagement;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "delivery_manager_management_id")
+    private TeamManagement deliveryManagerManagement;
 
     @Column(nullable = false, length = 20)
     private String status = "ACTIVE";

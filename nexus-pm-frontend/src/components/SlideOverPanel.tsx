@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
 
@@ -178,7 +179,7 @@ export function SlideOverPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [confirmOpen, requestClose]);
 
-  return (
+  return createPortal(
     <SlideOverUnsavedContext.Provider value={ctxValue}>
       <button
         type="button"
@@ -245,6 +246,7 @@ export function SlideOverPanel({
         onKeepChanging={handleKeepChanging}
         onCancel={handleCancel}
       />
-    </SlideOverUnsavedContext.Provider>
+    </SlideOverUnsavedContext.Provider>,
+    document.body,
   );
 }

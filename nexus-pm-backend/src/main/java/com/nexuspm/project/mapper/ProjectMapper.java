@@ -21,6 +21,8 @@ public class ProjectMapper {
                 .product(project.getProduct())
                 .projectTypeId(project.getProjectType() != null ? project.getProjectType().getId() : null)
                 .projectTypeName(project.getProjectType() != null ? project.getProjectType().getName() : null)
+                .projectCategoryId(project.getProjectCategory() != null ? project.getProjectCategory().getId() : null)
+                .projectCategoryName(project.getProjectCategory() != null ? project.getProjectCategory().getName() : null)
                 .workCategoryId(project.getWorkCategory() != null ? project.getWorkCategory().getId() : null)
                 .workCategoryName(project.getWorkCategory() != null ? project.getWorkCategory().getName() : null)
                 .jiraProjectKey(project.getJiraProjectKey())

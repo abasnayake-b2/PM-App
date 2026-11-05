@@ -14,6 +14,7 @@ import type { Client, Country, Project, Region } from '@/types';
 
 interface OrganisationTreeProps {
   onNavigate?: (params: { regionId?: string; countryId?: string; clientId?: string }) => void;
+  onOpenProject?: (projectId: string) => void;
   selection?: { regionId?: string; countryId?: string; clientId?: string };
   compact?: boolean;
   projectQuery?: string;
@@ -35,6 +36,7 @@ function TreeRow({
   meta,
   href,
   onLabelClick,
+  accentLabel,
   selected,
   compact,
 }: {
@@ -47,6 +49,7 @@ function TreeRow({
   meta?: string;
   href?: string;
   onLabelClick?: () => void;
+  accentLabel?: boolean;
   selected?: boolean;
   compact?: boolean;
 }) {
@@ -55,7 +58,11 @@ function TreeRow({
       {label}
     </Link>
   ) : onLabelClick ? (
-    <button type="button" onClick={onLabelClick} className="font-medium text-left hover:text-accent">
+    <button
+      type="button"
+      onClick={onLabelClick}
+      className={`font-medium text-left hover:text-accent ${accentLabel ? 'text-accent hover:underline' : ''}`}
+    >
       {label}
     </button>
   ) : (
@@ -99,6 +106,7 @@ function matchesProjectQuery(project: Project, query: string): boolean {
 
 export function OrganisationTree({
   onNavigate,
+  onOpenProject,
   selection,
   compact = false,
   projectQuery = '',
@@ -280,7 +288,9 @@ export function OrganisationTree({
       icon={<FolderKanban size={compact ? 14 : 16} />}
       label={project.name}
       meta={compact ? project.product || undefined : project.product || project.ragStatus}
-      href={`/projects/${project.id}`}
+      href={onOpenProject ? undefined : `/projects/${project.id}`}
+      onLabelClick={onOpenProject ? () => onOpenProject(project.id) : undefined}
+      accentLabel={!!onOpenProject}
       compact={compact}
     />
   );

@@ -1,4 +1,4 @@
-import { Pencil, X } from 'lucide-react';
+import { Pencil, Trash2, X } from 'lucide-react';
 import type { TeamManagement } from '@/api/teamRoster.api';
 import { ResourceAvatar } from '@/components/ResourceAvatar';
 
@@ -7,6 +7,7 @@ interface TeamManagementPanelProps {
   canEdit?: boolean;
   onClose: () => void;
   onEdit?: () => void;
+  onPermanentDelete?: () => void;
 }
 
 function DetailRow({ label, value }: { label: string; value?: string | null }) {
@@ -19,7 +20,13 @@ function DetailRow({ label, value }: { label: string; value?: string | null }) {
   );
 }
 
-export function TeamManagementPanel({ member, canEdit, onClose, onEdit }: TeamManagementPanelProps) {
+export function TeamManagementPanel({
+  member,
+  canEdit,
+  onClose,
+  onEdit,
+  onPermanentDelete,
+}: TeamManagementPanelProps) {
   return (
     <>
       <button
@@ -64,16 +71,28 @@ export function TeamManagementPanel({ member, canEdit, onClose, onEdit }: TeamMa
           </dl>
         </div>
 
-        {canEdit && onEdit && (
-          <div className="border-t border-border p-5">
-            <button
-              type="button"
-              onClick={onEdit}
-              className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm hover:bg-bg3"
-            >
-              <Pencil size={16} />
-              Edit management record
-            </button>
+        {canEdit && (onEdit || onPermanentDelete) && (
+          <div className="space-y-2 border-t border-border p-5">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm hover:bg-bg3"
+              >
+                <Pencil size={16} />
+                Edit management record
+              </button>
+            )}
+            {onPermanentDelete && (
+              <button
+                type="button"
+                onClick={onPermanentDelete}
+                className="inline-flex items-center gap-2 rounded-lg border border-danger/40 px-4 py-2 text-sm font-medium text-danger hover:bg-danger/10"
+              >
+                <Trash2 size={16} />
+                Permanently delete
+              </button>
+            )}
           </div>
         )}
       </aside>

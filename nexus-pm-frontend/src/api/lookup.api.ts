@@ -81,6 +81,11 @@ export async function fetchProjectTypes(): Promise<ProjectType[]> {
   return data;
 }
 
+export async function fetchProjectCategories(): Promise<ProjectType[]> {
+  const { data } = await api.get<ProjectType[]>('/lookup/project-categories');
+  return data;
+}
+
 export async function fetchWorkCategories(): Promise<WorkCategory[]> {
   const { data } = await api.get<WorkCategory[]>('/lookup/work-categories');
   return data;

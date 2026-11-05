@@ -187,6 +187,28 @@ export function isEngineeringManagerRole(roleTitle: string) {
   return /\bmanagers?\b/.test(title) || /\bsem\b/.test(title);
 }
 
+/** Department column value "Deployment Engineering". */
+export function isDeploymentEngineeringDepartment(departmentName?: string | null) {
+  return (departmentName ?? '').trim().toLowerCase() === 'deployment engineering';
+}
+
+/** Titles such as Deployment Support Engineering Manager. */
+export function isDeploymentEngineeringManagerRole(roleTitle?: string | null) {
+  const title = roleTitle ?? '';
+  if (!isEngineeringManagerRole(title)) return false;
+  return /deployment/i.test(title);
+}
+
+export function isDeploymentEngineeringManager(row: {
+  roleTitle: string;
+  departmentName?: string | null;
+}) {
+  return (
+    isDeploymentEngineeringDepartment(row.departmentName) ||
+    isDeploymentEngineeringManagerRole(row.roleTitle)
+  );
+}
+
 function normalizeName(value?: string | null): string {
   return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -292,6 +314,13 @@ export function toManagementOption(member: TeamManagement): ProjectFormOption {
 export function filterVpOptions(management: TeamManagement[]): ProjectFormOption[] {
   return management
     .filter((m) => m.status === 'ACTIVE' && isVpRole(m.roleTitle))
+    .map(toManagementOption);
+}
+
+export function filterDeliveryManagerOptions(management: TeamManagement[]): ProjectFormOption[] {
+  return management
+    .filter((m) => m.status === 'ACTIVE' && isDeliveryManagerTitle(m.roleTitle))
+    .sort((a, b) => a.fullName.localeCompare(b.fullName))
     .map(toManagementOption);
 }
 

@@ -8,6 +8,7 @@ import {
 } from '@/api/rosterLookups.api';
 import { fetchWorkCategories } from '@/api/lookup.api';
 import { fetchEngineeringManagers, fetchTeamManagement, type TeamRosterMember } from '@/api/teamRoster.api';
+import { fetchDepartments } from '@/api/users.api';
 import { groupedManagerNames } from '@/utils/managementRoles';
 import { ManagerNameOptGroups } from '@/components/ManagerNameOptGroups';
 
@@ -71,6 +72,7 @@ function FilterSelect({
 export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
   const [designationFilter, setDesignationFilter] = useState('');
   const [teamFilter, setTeamFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
   const [countryFilter, setCountryFilter] = useState('');
   const [productFilter, setProductFilter] = useState('');
   const [emFilter, setEmFilter] = useState('');
@@ -84,6 +86,10 @@ export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
   const { data: streams = [] } = useQuery({
     queryKey: ['roster-streams'],
     queryFn: fetchRosterStreams,
+  });
+  const { data: departments = [] } = useQuery({
+    queryKey: ['departments'],
+    queryFn: fetchDepartments,
   });
   const { data: countries = [] } = useQuery({
     queryKey: ['countries'],
@@ -123,6 +129,10 @@ export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
         streams.map((s) => s.name),
         list.map((row) => row.teamName),
       ),
+      departments: mergeOptions(
+        departments.map((department) => department.name),
+        list.map((row) => row.departmentName),
+      ),
       countries: mergeOptions(
         countries.map((c) => c.name),
         list.map((row) => row.country),
@@ -141,7 +151,7 @@ export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
       ),
       workCategories,
     };
-  }, [list, designations, streams, countries, engineeringManagers, workTypes, management, workCategories]);
+  }, [list, designations, streams, departments, countries, engineeringManagers, workTypes, management, workCategories]);
 
   const filteredRows = useMemo(() => {
     const category = workCategories.find((item) => item.id === workCategoryId);
@@ -154,6 +164,7 @@ export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
         !(
           matchesFilter(row.designation, designationFilter) &&
           matchesFilter(row.teamName, teamFilter) &&
+          matchesFilter(row.departmentName, departmentFilter) &&
           matchesFilter(row.country, countryFilter) &&
           matchesFilter(row.product, productFilter) &&
           matchesFilter(row.engineeringManagerName, emFilter) &&
@@ -172,6 +183,7 @@ export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
     list,
     designationFilter,
     teamFilter,
+    departmentFilter,
     countryFilter,
     productFilter,
     emFilter,
@@ -183,6 +195,7 @@ export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
   const hasFilters = !!(
     designationFilter ||
     teamFilter ||
+    departmentFilter ||
     countryFilter ||
     productFilter ||
     emFilter ||
@@ -197,6 +210,8 @@ export function useRosterMemberFilters(rows: TeamRosterMember[] | undefined) {
     setDesignationFilter,
     teamFilter,
     setTeamFilter,
+    departmentFilter,
+    setDepartmentFilter,
     countryFilter,
     setCountryFilter,
     productFilter,
@@ -232,6 +247,13 @@ export function RosterMemberFilterBar({
         onChange={filters.setTeamFilter}
         options={filters.options.teams}
         allLabel="All teams"
+      />
+      <FilterSelect
+        label="Department"
+        value={filters.departmentFilter}
+        onChange={filters.setDepartmentFilter}
+        options={filters.options.departments}
+        allLabel="All departments"
       />
       <FilterSelect
         label="Country"

@@ -190,6 +190,20 @@ public interface AllocationRepository extends JpaRepository<Allocation, UUID> {
             SELECT a FROM Allocation a
             JOIN FETCH a.employee e
             LEFT JOIN FETCH a.project p
+            LEFT JOIN FETCH a.issue i
+            LEFT JOIN FETCH a.projectTask
+            LEFT JOIN FETCH a.rdIssueTask
+            LEFT JOIN FETCH a.nonProjectTask
+            LEFT JOIN FETCH a.workCategory
+            LEFT JOIN FETCH a.taskCategory
+            WHERE a.deleted = false
+            """)
+    List<Allocation> findAllActiveForImport();
+
+    @Query("""
+            SELECT a FROM Allocation a
+            JOIN FETCH a.employee e
+            LEFT JOIN FETCH a.project p
             LEFT JOIN FETCH p.projectType
             LEFT JOIN FETCH p.workCategory
             JOIN FETCH a.issue i

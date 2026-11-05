@@ -16,6 +16,7 @@ import {
   useCreateTeamRosterMember,
   useUpdateTeamRosterMember,
   useDeleteTeamRosterMember,
+  usePurgeInactiveTeamRosterMember,
   usePromoteEmployeeToManagement,
   useTeamManagement,
   type TeamRosterMemberPayload,
@@ -188,6 +189,7 @@ export function TeamEmployeesPage() {
   const createRow = useCreateTeamRosterMember();
   const updateRow = useUpdateTeamRosterMember(editing?.id ?? '');
   const deleteRow = useDeleteTeamRosterMember();
+  const purgeRow = usePurgeInactiveTeamRosterMember();
   const promoteRow = usePromoteEmployeeToManagement();
 
   useEffect(() => {
@@ -216,6 +218,22 @@ export function TeamEmployeesPage() {
     setSelected(null);
     setEditing(row);
     setDialog('edit');
+  };
+
+  const permanentlyDelete = (row: TeamRosterMember) => {
+    if (
+      !window.confirm(
+        `Permanently delete ${row.fullName}? This cannot be undone. The employee record, allocations, and any login are removed.`,
+      )
+    ) {
+      return;
+    }
+    purgeRow.mutate(row.id, {
+      onSuccess: () => {
+        if (selected?.id === row.id) setSelected(null);
+      },
+      onError: (err) => window.alert(apiErrorMessage(err)),
+    });
   };
 
   const openPromote = (row: TeamRosterMember) => {
@@ -416,6 +434,17 @@ export function TeamEmployeesPage() {
                             <Trash2 size={16} />
                           </button>
                           )}
+                          {statusTab === 'INACTIVE' && (
+                            <button
+                              type="button"
+                              onClick={() => permanentlyDelete(row)}
+                              disabled={purgeRow.isPending}
+                              className="rounded p-1 text-danger hover:bg-danger/10 disabled:opacity-50"
+                              title="Permanently delete"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}
@@ -450,6 +479,11 @@ export function TeamEmployeesPage() {
           canEdit={canEdit}
           onClose={() => setSelected(null)}
           onEdit={() => openEdit(selected)}
+          onPermanentDelete={
+            (selected.status ?? '').toUpperCase() === 'INACTIVE'
+              ? () => permanentlyDelete(selected)
+              : undefined
+          }
         />
       )}
 

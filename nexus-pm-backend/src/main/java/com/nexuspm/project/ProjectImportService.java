@@ -148,6 +148,12 @@ public class ProjectImportService {
         request.setProduct(product);
         request.setLeadEmployeeId(lead.getId());
         request.setEngineeringManagerManagementId(em != null ? em.getId() : null);
+        if (project.getDeliveryManagerManagement() != null) {
+            request.setDeliveryManagerManagementId(project.getDeliveryManagerManagement().getId());
+        }
+        if (project.getProjectCategory() != null) {
+            request.setProjectCategoryId(project.getProjectCategory().getId());
+        }
         projectService.updateProject(project.getId(), request);
     }
 

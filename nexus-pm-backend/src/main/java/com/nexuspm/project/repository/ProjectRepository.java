@@ -25,7 +25,9 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             LEFT JOIN FETCH p.architectEmployee
             LEFT JOIN FETCH p.engineeringManagerManagement em
             LEFT JOIN FETCH em.supervisor
+            LEFT JOIN FETCH p.deliveryManagerManagement
             LEFT JOIN FETCH p.projectType pt
+            LEFT JOIN FETCH p.projectCategory pc
             LEFT JOIN FETCH p.workCategory wc
             WHERE p.deleted = FALSE
             AND (:includeArchived = TRUE OR p.archived = FALSE)
@@ -52,7 +54,18 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             AND (:filterByVpEms = FALSE OR p.engineeringManagerManagement.id IN :vpFilterEmIds)
             AND (:engineeringManagerManagementId IS NULL OR p.engineeringManagerManagement.id = :engineeringManagerManagementId)
             AND (:projectTypeId IS NULL OR pt.id = :projectTypeId)
+            AND (:projectCategoryId IS NULL OR pc.id = :projectCategoryId)
             AND (:workCategoryId IS NULL OR wc.id = :workCategoryId)
+            AND (:deliveryManagerManagementId IS NULL OR p.deliveryManagerManagement.id = :deliveryManagerManagementId)
+            AND (:architectEmployeeId IS NULL OR p.architectEmployee.id = :architectEmployeeId)
+            AND (:projectManagerEmployeeId IS NULL OR EXISTS (
+                SELECT 1 FROM ProjectManagerLink pml
+                WHERE pml.project = p AND pml.employee.id = :projectManagerEmployeeId
+            ))
+            AND (:deploymentEngineerEmployeeId IS NULL OR EXISTS (
+                SELECT 1 FROM ProjectDeploymentEngineerLink pde
+                WHERE pde.project = p AND pde.employee.id = :deploymentEngineerEmployeeId
+            ))
             AND (:q IS NULL OR LOWER(p.name) LIKE :q OR LOWER(COALESCE(p.product, '')) LIKE :q)
             """,
             countQuery = """
@@ -60,6 +73,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             JOIN p.client c
             JOIN c.country co
             LEFT JOIN p.projectType pt
+            LEFT JOIN p.projectCategory pc
             LEFT JOIN p.workCategory wc
             WHERE p.deleted = FALSE
             AND (:includeArchived = TRUE OR p.archived = FALSE)
@@ -86,7 +100,18 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             AND (:filterByVpEms = FALSE OR p.engineeringManagerManagement.id IN :vpFilterEmIds)
             AND (:engineeringManagerManagementId IS NULL OR p.engineeringManagerManagement.id = :engineeringManagerManagementId)
             AND (:projectTypeId IS NULL OR pt.id = :projectTypeId)
+            AND (:projectCategoryId IS NULL OR pc.id = :projectCategoryId)
             AND (:workCategoryId IS NULL OR wc.id = :workCategoryId)
+            AND (:deliveryManagerManagementId IS NULL OR p.deliveryManagerManagement.id = :deliveryManagerManagementId)
+            AND (:architectEmployeeId IS NULL OR p.architectEmployee.id = :architectEmployeeId)
+            AND (:projectManagerEmployeeId IS NULL OR EXISTS (
+                SELECT 1 FROM ProjectManagerLink pml
+                WHERE pml.project = p AND pml.employee.id = :projectManagerEmployeeId
+            ))
+            AND (:deploymentEngineerEmployeeId IS NULL OR EXISTS (
+                SELECT 1 FROM ProjectDeploymentEngineerLink pde
+                WHERE pde.project = p AND pde.employee.id = :deploymentEngineerEmployeeId
+            ))
             AND (:q IS NULL OR LOWER(p.name) LIKE :q OR LOWER(COALESCE(p.product, '')) LIKE :q)
             """)
     Page<Project> findAccessible(
@@ -107,7 +132,12 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             @Param("vpFilterEmIds") List<UUID> vpFilterEmIds,
             @Param("engineeringManagerManagementId") UUID engineeringManagerManagementId,
             @Param("projectTypeId") UUID projectTypeId,
+            @Param("projectCategoryId") UUID projectCategoryId,
             @Param("workCategoryId") UUID workCategoryId,
+            @Param("deliveryManagerManagementId") UUID deliveryManagerManagementId,
+            @Param("projectManagerEmployeeId") UUID projectManagerEmployeeId,
+            @Param("deploymentEngineerEmployeeId") UUID deploymentEngineerEmployeeId,
+            @Param("architectEmployeeId") UUID architectEmployeeId,
             @Param("q") String q,
             Pageable pageable);
 
@@ -120,6 +150,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             LEFT JOIN FETCH p.engineeringManagerManagement em
             LEFT JOIN FETCH em.supervisor
             LEFT JOIN FETCH p.projectType
+            LEFT JOIN FETCH p.projectCategory
             LEFT JOIN FETCH p.workCategory
             WHERE p.deleted = FALSE
               AND p.archived = FALSE
@@ -145,6 +176,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             LEFT JOIN FETCH p.engineeringManagerManagement em
             LEFT JOIN FETCH em.supervisor
             LEFT JOIN FETCH p.projectType
+            LEFT JOIN FETCH p.projectCategory
             LEFT JOIN FETCH p.workCategory
             WHERE p.id = :id AND p.deleted = FALSE
             """)
@@ -160,6 +192,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             LEFT JOIN FETCH p.engineeringManagerManagement em
             LEFT JOIN FETCH em.supervisor
             LEFT JOIN FETCH p.projectType
+            LEFT JOIN FETCH p.projectCategory
             LEFT JOIN FETCH p.workCategory
             WHERE p.id = :id
             """)
@@ -294,6 +327,10 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     @Modifying
     @Query("UPDATE Project p SET p.engineeringManagerManagement = NULL WHERE p.engineeringManagerManagement.id = :managementId")
     void clearEngineeringManagerManagement(@Param("managementId") UUID managementId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Project p SET p.deliveryManagerManagement = NULL WHERE p.deliveryManagerManagement.id = :managementId")
+    void clearDeliveryManagerManagement(@Param("managementId") UUID managementId);
 
     @Modifying
     @Query("UPDATE Project p SET p.engineeringManagerManagement = NULL WHERE p.engineeringManagerManagement IS NOT NULL")

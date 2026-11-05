@@ -532,7 +532,7 @@ public class AllocationTimelineExportService {
 
         String[] headers = {
                 "Functional Unit", "EM Unit", "Resource", "Designation", "Team", "Project", "Issue",
-                "Role", "Allocated %", "From", "To", "Billable"
+                "Role", "Allocated %", "From", "To", "Billable", "Allocation Id"
         };
         Row header = sheet.createRow(0);
         for (int i = 0; i < headers.length; i++) {
@@ -569,6 +569,7 @@ public class AllocationTimelineExportService {
                 row.createCell(10).setCellValue(
                         allocation.getToDate() != null ? allocation.getToDate().toString() : "ongoing");
                 row.createCell(11).setCellValue(allocation.isBillable() ? "Yes" : "No");
+                row.createCell(12).setCellValue(allocation.getId() != null ? allocation.getId().toString() : "");
             }
         }
         for (int i = 0; i < headers.length; i++) {

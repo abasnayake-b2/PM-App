@@ -21,4 +21,8 @@ public interface WorkCategoryDirectorRepository extends JpaRepository<WorkCatego
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM WorkCategoryDirector d WHERE d.workCategory.id = :workCategoryId")
     void deleteByWorkCategoryId(@Param("workCategoryId") UUID workCategoryId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM WorkCategoryDirector d WHERE d.director.id = :managementId")
+    void deleteByDirectorId(@Param("managementId") UUID managementId);
 }

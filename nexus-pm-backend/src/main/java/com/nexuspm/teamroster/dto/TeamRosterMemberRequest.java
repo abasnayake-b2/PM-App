@@ -18,6 +18,9 @@ public class TeamRosterMemberRequest {
     private UUID engineeringManagerManagementId;
     private UUID workTypeId;
     private UUID countryId;
+    private UUID pmRankId;
+    private UUID deploymentEngineerRankId;
+    private UUID projectCategoryId;
     /** Legacy text fallbacks when IDs are not supplied. */
     private String designationCode;
     private String designation;

@@ -8,6 +8,7 @@ public final class CacheNames {
     public static final String TASK_TYPES = "task-types";
     public static final String TASK_CATEGORIES = "task-categories";
     public static final String PROJECT_TYPES = "project-types";
+    public static final String PROJECT_CATEGORIES = "project-categories";
     public static final String FUNCTIONAL_UNIT_CATEGORIES = "functional-unit-categories";
     public static final String WORK_CATEGORIES = "work-categories";
     public static final String ISSUE_STATUSES = "issue-statuses";
@@ -16,6 +17,8 @@ public final class CacheNames {
     public static final String DESIGNATIONS = "designations";
     public static final String SKILLS = "skills";
     public static final String WORK_TYPES = "work-types";
+    public static final String PM_RANKS = "pm-ranks";
+    public static final String DEPLOYMENT_ENGINEER_RANKS = "deployment-engineer-ranks";
     public static final String ROLES = "roles";
     public static final String ORG_LEVELS = "org-levels";
     public static final String PERMISSIONS = "permissions";
@@ -32,6 +35,7 @@ public final class CacheNames {
             TASK_TYPES,
             TASK_CATEGORIES,
             PROJECT_TYPES,
+            PROJECT_CATEGORIES,
             FUNCTIONAL_UNIT_CATEGORIES,
             WORK_CATEGORIES,
             ISSUE_STATUSES,
@@ -40,6 +44,8 @@ public final class CacheNames {
             DESIGNATIONS,
             SKILLS,
             WORK_TYPES,
+            PM_RANKS,
+            DEPLOYMENT_ENGINEER_RANKS,
             ROLES,
             ORG_LEVELS,
             PERMISSIONS,

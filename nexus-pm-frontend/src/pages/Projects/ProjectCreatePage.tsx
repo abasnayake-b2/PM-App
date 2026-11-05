@@ -2,12 +2,12 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FolderKanban } from 'lucide-react';
-import { ProjectForm } from '@/components/ProjectForm';
+import { ProjectForm, rosterTeamOptions } from '@/components/ProjectForm';
 import { fetchTeamManagement, fetchTeamRosterMembers } from '@/api/teamRoster.api';
 import { useCreateProject } from '@/hooks/useProjects';
 import { usePermissions } from '@/hooks/usePermissions';
 import { P } from '@/utils/permissions';
-import { filterEngineeringManagerOptions } from '@/utils/managementRoles';
+import { filterDeliveryManagerOptions, filterEngineeringManagerOptions } from '@/utils/managementRoles';
 import type { CreateProjectPayload } from '@/hooks/useProjects';
 
 export function ProjectCreatePage() {
@@ -46,6 +46,18 @@ export function ProjectCreatePage() {
     () => filterEngineeringManagerOptions(management ?? []),
     [management],
   );
+  const deliveryManagerOptions = useMemo(
+    () => filterDeliveryManagerOptions(management ?? []),
+    [management],
+  );
+  const projectManagerOptions = useMemo(
+    () => rosterTeamOptions(rosterMembers ?? [], 'Project Management'),
+    [rosterMembers],
+  );
+  const deploymentEngineerOptions = useMemo(
+    () => rosterTeamOptions(rosterMembers ?? [], 'Deployment Engineering'),
+    [rosterMembers],
+  );
 
   if (!canCreate) {
     return <Navigate to="/projects" replace />;
@@ -69,6 +81,9 @@ export function ProjectCreatePage() {
           mode="create"
           rosterEmployees={rosterEmployees}
           engineeringManagerOptions={engineeringManagerOptions}
+          deliveryManagerOptions={deliveryManagerOptions}
+          projectManagerOptions={projectManagerOptions}
+          deploymentEngineerOptions={deploymentEngineerOptions}
           initialHierarchy={initialHierarchy}
           loading={createProject.isPending}
           onCancel={() => window.history.back()}

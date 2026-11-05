@@ -107,6 +107,23 @@ export async function fetchCapacity(params: {
   return data;
 }
 
+export async function importCapacityTimeline(file: File): Promise<AllocationImportResult> {
+  const form = new FormData();
+  form.append('file', file);
+  const { data } = await api.post<AllocationImportResult>('/allocations/capacity/timeline/import', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data;
+}
+
+export interface AllocationImportResult {
+  created: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
+  errors: string[];
+}
+
 export async function exportCapacityTimeline(params: {
   from?: string;
   to?: string;

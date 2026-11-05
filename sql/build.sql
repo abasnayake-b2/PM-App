@@ -268,6 +268,9 @@ CREATE TABLE employee (
     designation_id                      CHAR(36)     NULL,
     stream_id                           CHAR(36)     NULL,
     work_type_id                        CHAR(36)     NULL,
+    pm_rank_id                          CHAR(36)     NULL,
+    deployment_engineer_rank_id         CHAR(36)     NULL,
+    project_category_id                 CHAR(36)     NULL,
     country_id                          CHAR(36)     NULL,
     engineering_manager_management_id   CHAR(36)     NULL,
     manager_id                          CHAR(36)     NULL,
@@ -396,6 +399,45 @@ CREATE TABLE task_category (
     updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE pm_rank (
+    id          CHAR(36)     NOT NULL PRIMARY KEY,
+    name        VARCHAR(150) NOT NULL UNIQUE,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    created_by  CHAR(36)     NULL,
+    updated_by  CHAR(36)     NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE deployment_engineer_rank (
+    id          CHAR(36)     NOT NULL PRIMARY KEY,
+    name        VARCHAR(150) NOT NULL UNIQUE,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    created_by  CHAR(36)     NULL,
+    updated_by  CHAR(36)     NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE project_category (
+    id          CHAR(36)     NOT NULL PRIMARY KEY,
+    name        VARCHAR(150) NOT NULL UNIQUE,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    created_by  CHAR(36)     NULL,
+    updated_by  CHAR(36)     NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO project_category (id, name, sort_order) VALUES
+('b2000003-0000-0000-0000-000000000001', 'BMS', 1),
+('b2000003-0000-0000-0000-000000000002', 'AMS', 2);
+
+ALTER TABLE employee
+    ADD CONSTRAINT fk_employee_pm_rank FOREIGN KEY (pm_rank_id) REFERENCES pm_rank(id),
+    ADD CONSTRAINT fk_employee_deployment_engineer_rank FOREIGN KEY (deployment_engineer_rank_id) REFERENCES deployment_engineer_rank(id),
+    ADD CONSTRAINT fk_employee_project_category FOREIGN KEY (project_category_id) REFERENCES project_category(id);
+
 CREATE TABLE project_type (
     id          CHAR(36)     NOT NULL PRIMARY KEY,
     name        VARCHAR(150) NOT NULL UNIQUE,
@@ -481,11 +523,13 @@ CREATE TABLE project (
     name                                VARCHAR(200) NOT NULL,
     product                             VARCHAR(120) NULL,
     project_type_id                     CHAR(36)     NULL,
+    project_category_id                 CHAR(36)     NULL,
     work_category_id                    CHAR(36)     NULL,
     jira_project_key                    VARCHAR(50)  NULL,
     lead_employee_id                    CHAR(36)     NULL,
     architect_employee_id               CHAR(36)     NULL,
     engineering_manager_management_id   CHAR(36)     NULL,
+    delivery_manager_management_id      CHAR(36)     NULL,
     status                              VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
     rag_status                          VARCHAR(10)  DEFAULT 'GREEN',
     progress_pct                        INT          DEFAULT 0,
@@ -502,8 +546,28 @@ CREATE TABLE project (
     CONSTRAINT fk_project_lead           FOREIGN KEY (lead_employee_id)                  REFERENCES employee(id),
     CONSTRAINT fk_project_architect      FOREIGN KEY (architect_employee_id)             REFERENCES employee(id),
     CONSTRAINT fk_project_em             FOREIGN KEY (engineering_manager_management_id) REFERENCES team_management(id),
+    CONSTRAINT fk_project_delivery_manager FOREIGN KEY (delivery_manager_management_id) REFERENCES team_management(id),
     CONSTRAINT fk_project_type           FOREIGN KEY (project_type_id)                   REFERENCES project_type(id),
+    CONSTRAINT fk_project_category      FOREIGN KEY (project_category_id)               REFERENCES project_category(id),
     CONSTRAINT fk_project_work_category  FOREIGN KEY (work_category_id)                  REFERENCES work_category(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE project_manager (
+    id          CHAR(36) NOT NULL PRIMARY KEY,
+    project_id  CHAR(36) NOT NULL,
+    employee_id CHAR(36) NOT NULL,
+    UNIQUE KEY uk_project_manager (project_id, employee_id),
+    CONSTRAINT fk_project_manager_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_manager_employee FOREIGN KEY (employee_id) REFERENCES employee(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE project_deployment_engineer (
+    id          CHAR(36) NOT NULL PRIMARY KEY,
+    project_id  CHAR(36) NOT NULL,
+    employee_id CHAR(36) NOT NULL,
+    UNIQUE KEY uk_project_deployment_engineer (project_id, employee_id),
+    CONSTRAINT fk_project_de_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_de_employee FOREIGN KEY (employee_id) REFERENCES employee(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE work_category_manager (
