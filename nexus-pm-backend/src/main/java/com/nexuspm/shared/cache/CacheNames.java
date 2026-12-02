@@ -17,6 +17,7 @@ public final class CacheNames {
     public static final String DESIGNATIONS = "designations";
     public static final String SKILLS = "skills";
     public static final String WORK_TYPES = "work-types";
+    public static final String LEAVE_TYPES = "leave-types";
     public static final String PM_RANKS = "pm-ranks";
     public static final String DEPLOYMENT_ENGINEER_RANKS = "deployment-engineer-ranks";
     public static final String ROLES = "roles";
@@ -44,6 +45,7 @@ public final class CacheNames {
             DESIGNATIONS,
             SKILLS,
             WORK_TYPES,
+            LEAVE_TYPES,
             PM_RANKS,
             DEPLOYMENT_ENGINEER_RANKS,
             ROLES,

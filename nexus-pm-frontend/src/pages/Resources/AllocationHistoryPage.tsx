@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { MultiStatusFilter } from '@/components/MultiStatusFilter';
 import { useCapacity } from '@/hooks/useResources';
+import { allocationInManagerUnits, useManagerFunctionalUnits } from '@/hooks/useManagerFunctionalUnits';
 import { useMemberManagerAssignments } from '@/hooks/useTeamRoster';
 import { fetchWorkCategories } from '@/api/lookup.api';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -24,6 +26,7 @@ import {
   todayLocalIso,
 } from '@/utils/allocationUi';
 import { compareByPriority, formatFte } from '@/utils/allocationSummary';
+import { resolveViewerManagerName } from '@/utils/managementRoles';
 import { isActiveRosterStatus } from '@/utils/rosterStatus';
 import type { ManagerAssignment } from '@/api/teamRoster.api';
 import type { Allocation, Capacity } from '@/types';
@@ -197,27 +200,21 @@ export function AllocationHistoryPage() {
   const { can } = usePermissions();
   const showHistory = can(P.ALLOCATIONS_VIEW);
   const canReadManagerHistory = can(P.TEAM_VIEW);
-  const locksEmFilter =
+  const pinOwnTeam =
     showHistory &&
-    !hasOrgWideVisibility(role, orgWideVisibility) &&
     (isScopedEngineeringManagerRole(role) ||
       isDeliveryManagerRole(role) ||
-      isManagerOrAboveRole(role));
+      (isManagerOrAboveRole(role) && !hasOrgWideVisibility(role, orgWideVisibility)));
+  const locksEmFilter = pinOwnTeam;
 
   const defaults = defaultDateRange();
   const [searchParams, setSearchParams] = useSearchParams();
   const employeeId = searchParams.get('employeeId') ?? '';
-  const [vpFilter, setVpFilter] = useState('');
+  const [vpFilter, setVpFilter] = useState<string[]>([]);
   const [engineeringManagerFilter, setEngineeringManagerFilter] = useState('');
   const [workCategoryId, setWorkCategoryId] = useState('');
   const [fromDate, setFromDate] = useState(defaults.from);
   const [toDate, setToDate] = useState(defaults.to);
-
-  useEffect(() => {
-    if (locksEmFilter && userName) {
-      setEngineeringManagerFilter(userName);
-    }
-  }, [locksEmFilter, userName]);
 
   const { data: workCategories = [] } = useQuery({
     queryKey: ['work-categories'],
@@ -228,13 +225,18 @@ export function AllocationHistoryPage() {
     () => [...workCategories].sort(compareByPriority),
     [workCategories],
   );
+  const managerUnits = useManagerFunctionalUnits(
+    sortedWorkCategories,
+    engineeringManagerFilter ? [engineeringManagerFilter] : [],
+    workCategoryId ? [workCategoryId] : [],
+    (ids) => setWorkCategoryId(ids[0] ?? ''),
+  );
 
   const { data: capacity, isLoading, error } = useCapacity(
     {
       from: fromDate,
       to: toDate,
       asOf: todayLocalIso(),
-      engineeringManager: locksEmFilter ? engineeringManagerFilter || undefined : undefined,
     },
     { enabled: showHistory },
   );
@@ -243,41 +245,48 @@ export function AllocationHistoryPage() {
     () => uniqueSortedNames((capacity ?? []).map((row) => row.vpName)),
     [capacity],
   );
+
   const emOptions = useMemo(
     () =>
       uniqueSortedNames(
         (capacity ?? [])
-          .filter((row) => !vpFilter || (row.vpName ?? '').trim() === vpFilter)
+          .filter((row) => vpFilter.length === 0 || vpFilter.includes((row.vpName ?? '').trim()))
           .map((row) => row.engineeringManagerName),
       ),
     [capacity, vpFilter],
   );
 
+  const appliedManagerDefault = useRef(false);
   useEffect(() => {
-    if (locksEmFilter || !engineeringManagerFilter) return;
+    if (!locksEmFilter || !userName || appliedManagerDefault.current || emOptions.length === 0) return;
+    appliedManagerDefault.current = true;
+    setEngineeringManagerFilter(resolveViewerManagerName(emOptions, userName));
+  }, [locksEmFilter, userName, emOptions]);
+
+  useEffect(() => {
+    if (!engineeringManagerFilter || emOptions.length === 0) return;
     if (!emOptions.some((name) => name === engineeringManagerFilter)) {
       setEngineeringManagerFilter('');
     }
-  }, [emOptions, engineeringManagerFilter, locksEmFilter]);
+  }, [emOptions, engineeringManagerFilter]);
 
   const scopedRows = useMemo(() => {
     return [...(capacity ?? [])]
       .sort((a, b) => a.employeeName.localeCompare(b.employeeName, undefined, { sensitivity: 'base' }))
       .filter((row) => {
-        if (vpFilter && (row.vpName ?? '').trim() !== vpFilter) return false;
+        if (vpFilter.length > 0 && !vpFilter.includes((row.vpName ?? '').trim())) return false;
         if (
-          !locksEmFilter &&
           engineeringManagerFilter &&
           (row.engineeringManagerName ?? '').trim() !== engineeringManagerFilter
         ) {
           return false;
         }
-        if (workCategoryId) {
-          return capacityAllocations(row).some((allocation) => allocation.workCategoryId === workCategoryId);
-        }
-        return true;
+        if (!managerUnits.unitIds) return true;
+        return capacityAllocations(row).some((allocation) =>
+          allocationInManagerUnits(allocation, managerUnits.unitIds),
+        );
       });
-  }, [capacity, vpFilter, engineeringManagerFilter, locksEmFilter, workCategoryId]);
+  }, [capacity, vpFilter, engineeringManagerFilter, managerUnits.unitIds]);
 
   const selected: Capacity | undefined = useMemo(
     () =>
@@ -294,7 +303,7 @@ export function AllocationHistoryPage() {
   const allocations = useMemo(() => {
     if (!selected) return [];
     return [...capacityAllocations(selected)]
-      .filter((allocation) => !workCategoryId || allocation.workCategoryId === workCategoryId)
+      .filter((allocation) => allocationInManagerUnits(allocation, managerUnits.unitIds))
       .sort(
         (a, b) =>
           b.fromDate.localeCompare(a.fromDate) ||
@@ -303,7 +312,7 @@ export function AllocationHistoryPage() {
           }) ||
           allocationTaskLabel(a).localeCompare(allocationTaskLabel(b), undefined, { sensitivity: 'base' }),
       );
-  }, [selected, workCategoryId]);
+  }, [selected, managerUnits.unitIds]);
 
   const allocatedPct = useMemo(
     () => (selected ? averageAllocatedPct(allocations, fromDate, toDate) : 0),
@@ -348,40 +357,28 @@ export function AllocationHistoryPage() {
         overlap that period.
       </p>
 
-      <div className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-bg2 p-4">
-        <label className="text-sm">
-          <span className="text-text2">VP</span>
-          <select
-            value={vpFilter}
-            onChange={(e) => setVpFilter(e.target.value)}
-            className="mt-1 block min-w-[12rem] rounded-lg border border-border bg-bg3 px-3 py-2 text-sm"
-          >
-            <option value="">All VPs</option>
-            {vpOptions.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="relative z-30 flex flex-wrap items-end gap-4 rounded-xl border border-border bg-bg2 p-4">
+        <MultiStatusFilter
+          fieldLabel="VP"
+          allLabel="All VPs"
+          menuLabel="VPs"
+          noun="VP"
+          plural="VPs"
+          className="z-30"
+          statuses={vpOptions.map((name) => ({ id: name, name }))}
+          selectedIds={vpFilter}
+          onChange={setVpFilter}
+        />
 
         <label className="text-sm">
           <span className="text-text2">Engineering manager</span>
           <select
             value={engineeringManagerFilter}
             onChange={(e) => setEngineeringManagerFilter(e.target.value)}
-            disabled={locksEmFilter}
-            className="mt-1 block min-w-[14rem] max-w-[18rem] rounded-lg border border-border bg-bg3 px-3 py-2 text-sm disabled:opacity-70"
+            className="mt-1 block min-w-[14rem] max-w-[18rem] rounded-lg border border-border bg-bg3 px-3 py-2 text-sm"
           >
-            <option value="">
-              {locksEmFilter ? engineeringManagerFilter || 'Your EM team' : 'All engineering managers'}
-            </option>
-            {(locksEmFilter && engineeringManagerFilter
-              ? emOptions.includes(engineeringManagerFilter)
-                ? emOptions
-                : [engineeringManagerFilter, ...emOptions]
-              : emOptions
-            ).map((name) => (
+            <option value="">All engineering managers</option>
+            {emOptions.map((name) => (
               <option key={name} value={name}>
                 {name}
               </option>
@@ -392,12 +389,14 @@ export function AllocationHistoryPage() {
         <label className="text-sm">
           <span className="text-text2">Functional unit</span>
           <select
-            value={workCategoryId}
+            value={managerUnits.singleId || workCategoryId}
             onChange={(e) => setWorkCategoryId(e.target.value)}
             className="mt-1 block min-w-[14rem] rounded-lg border border-border bg-bg3 px-3 py-2 text-sm"
           >
-            <option value="">All functional units</option>
-            {sortedWorkCategories.map((category) => (
+            {!managerUnits.singleId && (
+              <option value="">{managerUnits.restricted ? 'My functional units' : 'All functional units'}</option>
+            )}
+            {managerUnits.options.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.sortOrder != null ? `${category.sortOrder}. ${category.name}` : category.name}
               </option>

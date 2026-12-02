@@ -31,6 +31,8 @@ DROP TABLE IF EXISTS notification_template;
 DROP TABLE IF EXISTS workflow_rule;
 DROP TABLE IF EXISTS holiday_calendar;
 DROP TABLE IF EXISTS time_log;
+DROP TABLE IF EXISTS employee_leave;
+DROP TABLE IF EXISTS leave_type;
 DROP TABLE IF EXISTS allocation;
 DROP TABLE IF EXISTS non_project_task;
 DROP TABLE IF EXISTS task;
@@ -917,6 +919,39 @@ CREATE TABLE allocation (
     CONSTRAINT fk_alloc_task_category FOREIGN KEY (task_category_id) REFERENCES task_category(id),
     CONSTRAINT fk_alloc_work_category FOREIGN KEY (work_category_id) REFERENCES work_category(id),
     CONSTRAINT fk_alloc_non_project_task FOREIGN KEY (non_project_task_id) REFERENCES non_project_task(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE leave_type (
+    id          CHAR(36)     NOT NULL PRIMARY KEY,
+    name        VARCHAR(150) NOT NULL,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    created_by  CHAR(36)     NULL,
+    updated_by  CHAR(36)     NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_leave_type_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO leave_type (id, name, sort_order) VALUES
+('b2000004-0000-0000-0000-000000000001', 'Annual', 1),
+('b2000004-0000-0000-0000-000000000002', 'Casual', 2),
+('b2000004-0000-0000-0000-000000000003', 'Sick', 3),
+('b2000004-0000-0000-0000-000000000004', 'Lieu Leave', 4);
+
+CREATE TABLE employee_leave (
+    id            CHAR(36)     NOT NULL PRIMARY KEY,
+    employee_id   CHAR(36)     NOT NULL,
+    leave_type_id CHAR(36)     NULL,
+    from_date     DATE         NOT NULL,
+    to_date       DATE         NOT NULL,
+    note          VARCHAR(200) NULL,
+    created_by  CHAR(36)     NULL,
+    updated_by  CHAR(36)     NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_employee_leave_employee (employee_id, from_date),
+    CONSTRAINT fk_employee_leave_employee FOREIGN KEY (employee_id) REFERENCES employee(id),
+    CONSTRAINT fk_employee_leave_type FOREIGN KEY (leave_type_id) REFERENCES leave_type(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE time_log (

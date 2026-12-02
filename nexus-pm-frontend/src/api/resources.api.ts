@@ -1,5 +1,5 @@
 import api from './axios';
-import type { Allocation, Capacity, TaskSummary, TimeLog, WeeklyTimeSummary } from '@/types';
+import type { Allocation, Capacity, EmployeeLeave, TaskSummary, TimeLog, WeeklyTimeSummary } from '@/types';
 
 export type AllocationQueryParams = {
   projectId?: string;
@@ -189,6 +189,55 @@ export async function fetchTasks(projectId?: string): Promise<TaskSummary[]> {
     params: projectId ? { projectId } : undefined,
   });
   return data;
+}
+
+export async function fetchEmployeeLeaves(params: {
+  employeeId?: string;
+  from?: string;
+  to?: string;
+} = {}): Promise<EmployeeLeave[]> {
+  const { data } = await api.get<EmployeeLeave[]>('/employee-leaves', {
+    params: {
+      employeeId: params.employeeId || undefined,
+      from: params.from || undefined,
+      to: params.to || undefined,
+    },
+  });
+  return data;
+}
+
+export async function fetchLeaveTypes(): Promise<{ id: string; name: string; sortOrder?: number }[]> {
+  const { data } = await api.get<{ id: string; name: string; sortOrder?: number }[]>('/employee-leaves/types');
+  return data;
+}
+
+export async function createEmployeeLeave(payload: {
+  employeeId: string;
+  fromDate: string;
+  toDate: string;
+  note?: string;
+  leaveTypeId?: string;
+}): Promise<EmployeeLeave> {
+  const { data } = await api.post<EmployeeLeave>('/employee-leaves', payload);
+  return data;
+}
+
+export async function updateEmployeeLeave(
+  id: string,
+  payload: {
+    employeeId: string;
+    fromDate: string;
+    toDate: string;
+    note?: string;
+    leaveTypeId?: string;
+  },
+): Promise<EmployeeLeave> {
+  const { data } = await api.put<EmployeeLeave>(`/employee-leaves/${id}`, payload);
+  return data;
+}
+
+export async function deleteEmployeeLeave(id: string): Promise<void> {
+  await api.delete(`/employee-leaves/${id}`);
 }
 
 export async function createTimeLog(payload: {

@@ -5,6 +5,7 @@ import com.nexuspm.issue.entity.RdIssueTask;
 import com.nexuspm.issue.repository.RdIssueRepository;
 import com.nexuspm.issue.repository.RdIssueTaskRepository;
 import com.nexuspm.lookup.TaskCategoryKind;
+import com.nexuspm.lookup.WorkCategoryScopeService;
 import com.nexuspm.lookup.entity.TaskCategory;
 import com.nexuspm.lookup.entity.TaskType;
 import com.nexuspm.lookup.entity.WorkCategory;
@@ -66,6 +67,7 @@ public class AllocationService {
     private final AuditLogService auditLogService;
     private final NotificationService notificationService;
     private final ManagerTeamService managerTeamService;
+    private final WorkCategoryScopeService workCategoryScopeService;
 
     @Transactional(readOnly = true)
     public List<AllocationResponse> listAllocations(
@@ -128,22 +130,12 @@ public class AllocationService {
                 ? engineeringManager.trim()
                 : null;
 
-        List<UUID> scopedProjectIds = SecurityUtils.isAdmin() ? null : projectService.getAccessibleProjectIds();
-        if (scopedProjectIds != null && scopedProjectIds.isEmpty()) {
-            return List.of();
-        }
+        boolean seeAllAllocations = SecurityUtils.isAdmin() || SecurityUtils.hasOrgWideVisibility();
 
         List<Employee> rosterEmployees = employeeRepository.findActiveRosterFiltered(
                 nameFilter, teamFilter, departmentFilter, designationFilter, engineeringManagerFilter);
 
-        List<Allocation> inRange = scopedProjectIds == null
-                ? allocationRepository.findInRange(rangeStart, rangeEnd, null)
-                : allocationRepository.findInRangeForProjects(rangeStart, rangeEnd, scopedProjectIds);
-        List<Allocation> activeAtAsOf = scopedProjectIds == null
-                ? allocationRepository.findActive(null, null, null, snapshotAsOf)
-                : allocationRepository.findActiveForProjects(scopedProjectIds, null, null, snapshotAsOf);
-
-        if (scopedProjectIds != null) {
+        if (!seeAllAllocations) {
             UUID viewerId = SecurityUtils.currentUserId();
             Map<UUID, Employee> teamById = new LinkedHashMap<>();
             managerTeamService.resolveTeam(viewerId).forEach(member -> teamById.put(member.getId(), member));
@@ -160,19 +152,31 @@ public class AllocationService {
                     .toList();
         }
 
+        List<Allocation> inRange;
+        List<Allocation> activeAtAsOf;
+        if (seeAllAllocations) {
+            inRange = allocationRepository.findInRange(rangeStart, rangeEnd, null);
+            activeAtAsOf = allocationRepository.findActive(null, null, null, snapshotAsOf);
+        } else if (rosterEmployees.isEmpty()) {
+            inRange = List.of();
+            activeAtAsOf = List.of();
+        } else {
+            List<UUID> rosterIds = rosterEmployees.stream().map(Employee::getId).toList();
+            inRange = allocationRepository.findInRangeForEmployees(rangeStart, rangeEnd, rosterIds);
+            activeAtAsOf = allocationRepository.findActiveForEmployees(rosterIds, snapshotAsOf);
+        }
+
         Map<UUID, List<Allocation>> periodByEmployee = inRange.stream()
                 .collect(Collectors.groupingBy(a -> a.getEmployee().getId()));
         Map<UUID, List<Allocation>> asOfByEmployee = activeAtAsOf.stream()
                 .collect(Collectors.groupingBy(a -> a.getEmployee().getId()));
 
         if (workCategoryId != null) {
+            Set<UUID> managerIds = new HashSet<>(
+                    workCategoryScopeService.engineeringManagerIds(workCategoryId));
             rosterEmployees = rosterEmployees.stream()
-                    .filter(employee -> {
-                        List<Allocation> period = periodByEmployee.getOrDefault(employee.getId(), List.of());
-                        List<Allocation> snapshot = asOfByEmployee.getOrDefault(employee.getId(), List.of());
-                        return Stream.concat(period.stream(), snapshot.stream())
-                                .anyMatch(allocation -> allocationMatchesWorkCategory(allocation, workCategoryId));
-                    })
+                    .filter(employee -> belongsToWorkCategory(
+                            employee, workCategoryId, managerIds, periodByEmployee, asOfByEmployee))
                     .toList();
         }
 
@@ -606,6 +610,31 @@ public class AllocationService {
             return projectFu;
         }
         return selected;
+    }
+
+    /**
+     * Keep an engineer on a functional unit when they are allocated to it, or when they have
+     * no allocation in the range and their engineering manager is assigned to that unit.
+     */
+    private static boolean belongsToWorkCategory(
+            Employee employee,
+            UUID workCategoryId,
+            Set<UUID> managerIds,
+            Map<UUID, List<Allocation>> periodByEmployee,
+            Map<UUID, List<Allocation>> asOfByEmployee) {
+        List<Allocation> period = periodByEmployee.getOrDefault(employee.getId(), List.of());
+        if (period.stream().anyMatch(allocation -> allocationMatchesWorkCategory(allocation, workCategoryId))) {
+            return true;
+        }
+        if (!period.isEmpty()) {
+            return false;
+        }
+        List<Allocation> snapshot = asOfByEmployee.getOrDefault(employee.getId(), List.of());
+        if (snapshot.stream().anyMatch(allocation -> allocationMatchesWorkCategory(allocation, workCategoryId))) {
+            return true;
+        }
+        var manager = employee.getEngineeringManagerManagement();
+        return manager != null && managerIds.contains(manager.getId());
     }
 
     private static boolean allocationMatchesWorkCategory(Allocation allocation, UUID workCategoryId) {

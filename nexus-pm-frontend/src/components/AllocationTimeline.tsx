@@ -11,6 +11,8 @@ import {
 } from '@/components/EmProjectRdSummaryGrid';
 import { fetchEmProjectRdSummary, type EmProjectRdRow } from '@/api/issues.api';
 import { fetchProjects } from '@/api/projects.api';
+import { useHolidays } from '@/hooks/useAdmin';
+import { useEmployeeLeaves } from '@/hooks/useResources';
 import {
   UNASSIGNED_FUNCTIONAL_UNIT,
   functionalUnitProjects,
@@ -38,6 +40,7 @@ import {
   timelineRowHeightPx,
   shiftIsoByGranularity,
   columnDateRange,
+  lastDayOfMonthKey,
   type TimelineGranularity,
   type TimelineDay,
   type TimelineWeek,
@@ -62,6 +65,16 @@ const DRAG_THRESHOLD_PX = 4;
 type DragMode = 'move' | 'resize-start' | 'resize-end';
 
 interface AllocationDateChange {
+  fromDate: string;
+  toDate?: string;
+}
+
+interface LeaveBar {
+  id: string;
+  label: string;
+  start: number;
+  span: number;
+  lane: number;
   fromDate: string;
   toDate?: string;
 }
@@ -109,6 +122,8 @@ function AllocationBars({
   days,
   weeks,
   months,
+  holidayLabels,
+  leaveBars = [],
   rangeTo,
   onAllocationDoubleClick,
   onAllocationDatesChange,
@@ -124,6 +139,8 @@ function AllocationBars({
   days: TimelineDay[];
   weeks: TimelineWeek[];
   months: { key: string }[];
+  holidayLabels: (string | undefined)[];
+  leaveBars?: LeaveBar[];
   rangeTo: string;
   onAllocationDoubleClick?: (allocation: Allocation) => void;
   onAllocationDatesChange?: (allocation: Allocation, next: AllocationDateChange) => void;
@@ -156,7 +173,11 @@ function AllocationBars({
     () => packAllocationLanes(displayItems, getSpan),
     [displayItems, getSpan],
   );
-  const rowHeight = timelineRowHeightPx(laneCount, displayItems.length > 0);
+  const leaveLaneCount = leaveBars.reduce((max, bar) => Math.max(max, bar.lane + 1), 0);
+  const rowHeight = timelineRowHeightPx(
+    Math.max(displayItems.length > 0 ? laneCount : 0, leaveLaneCount, 1),
+    displayItems.length > 0 || leaveBars.length > 0,
+  );
 
   const colFromClientX = useCallback(
     (clientX: number) => {
@@ -297,11 +318,16 @@ function AllocationBars({
         <div
           key={i}
           className={`timeline-v-line h-full first:border-l-0${
-            granularity === 'daily' && days[i]?.isWeekend ? ' timeline-weekend' : ''
+            holidayLabels[i]
+              ? ' timeline-holiday'
+              : granularity === 'daily' && days[i]?.isWeekend
+                ? ' timeline-weekend'
+                : ''
           }`}
+          title={holidayLabels[i]}
         />
       ))}
-      {displayItems.length === 0 ? (
+      {displayItems.length === 0 && leaveBars.length === 0 ? (
         <div
           className="absolute inset-x-2 flex h-7 items-center justify-center rounded border border-dashed border-border text-xs text-text2"
           style={{ top: ROW_PAD_PX }}
@@ -384,6 +410,27 @@ function AllocationBars({
           );
         })
       )}
+      {leaveBars.map((leave) => (
+        <div
+          key={leave.id}
+          className="absolute z-[1] mx-0.5 flex items-center overflow-hidden rounded px-2 text-xs font-medium"
+          style={{
+            left: `calc((100% / ${colCount}) * ${leave.start} + 2px)`,
+            width: `calc((100% / ${colCount}) * ${leave.span} - 4px)`,
+            top: ROW_PAD_PX + leave.lane * (BAR_HEIGHT_PX + LANE_GAP_PX),
+            height: BAR_HEIGHT_PX,
+            backgroundColor: 'color-mix(in srgb, #d97706 72%, white)',
+            color: '#78350f',
+          }}
+          title={`Leave${leave.label === 'Leave' ? '' : ` · ${leave.label}`} · ${leave.fromDate}${
+            leave.toDate ? ` – ${leave.toDate}` : ''
+          }`}
+        >
+          <span className="pointer-events-none truncate pl-1">
+            {leave.label === 'Leave' ? 'Leave' : `Leave · ${leave.label}`}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -509,10 +556,47 @@ export function AllocationTimeline({
   const rightScrollRef = useRef<HTMLDivElement>(null);
   const syncingScroll = useRef(false);
 
+  const { data: holidays = [] } = useHolidays();
+  const holidayByDate = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const holiday of holidays) {
+      if (!holiday.holidayDate) continue;
+      const names = map.get(holiday.holidayDate) ?? [];
+      names.push(holiday.name);
+      map.set(holiday.holidayDate, names);
+    }
+    return map;
+  }, [holidays]);
   const months = useMemo(() => monthsBetween(from, to, showDates), [from, to, showDates]);
-  const days = useMemo(() => daysBetween(from, to), [from, to]);
+  const days = useMemo(
+    () =>
+      daysBetween(from, to).map((day) => {
+        const names = holidayByDate.get(day.key);
+        return names?.length ? { ...day, holidayNames: names } : day;
+      }),
+    [from, to, holidayByDate],
+  );
   const weeks = useMemo(() => weeksBetween(from, to, showDates), [from, to, showDates]);
   const monthGroups = useMemo(() => groupDaysByMonth(days), [days]);
+  const visibleHolidays = useMemo(
+    () =>
+      holidays
+        .filter((holiday) => holiday.holidayDate >= from && holiday.holidayDate <= to)
+        .slice()
+        .sort((a, b) => a.holidayDate.localeCompare(b.holidayDate) || a.name.localeCompare(b.name)),
+    [holidays, from, to],
+  );
+
+  const holidayNamesBetween = useCallback(
+    (start: string, end: string) => {
+      const names: string[] = [];
+      for (const [date, dayNames] of holidayByDate) {
+        if (date >= start && date <= end) names.push(...dayNames);
+      }
+      return names;
+    },
+    [holidayByDate],
+  );
 
   const projects = useMemo(() => {
     const map = new Map<string, string>();
@@ -526,6 +610,21 @@ export function AllocationTimeline({
 
   const colCount =
     granularity === 'monthly' ? months.length : granularity === 'weekly' ? weeks.length : days.length;
+  const holidayLabels = useMemo(() => {
+    if (granularity === 'daily') {
+      return days.map((day) => (day.holidayNames?.length ? day.holidayNames.join(', ') : undefined));
+    }
+    if (granularity === 'weekly') {
+      return weeks.map((week) => {
+        const names = holidayNamesBetween(week.start, week.end);
+        return names.length ? names.join(', ') : undefined;
+      });
+    }
+    return months.map((month) => {
+      const names = holidayNamesBetween(`${month.key}-01`, lastDayOfMonthKey(month.key));
+      return names.length ? names.join(', ') : undefined;
+    });
+  }, [granularity, days, weeks, months, holidayNamesBetween]);
 
   const minColPx = granularity === 'daily' ? 24 : granularity === 'weekly' ? 72 : 56;
   const columnTemplate = `repeat(${colCount}, minmax(${minColPx}px, 1fr))`;
@@ -546,6 +645,17 @@ export function AllocationTimeline({
 
   const getSpan =
     granularity === 'monthly' ? getMonthSpan : granularity === 'weekly' ? getWeekSpan : getDaySpan;
+
+  const { data: employeeLeaves = [] } = useEmployeeLeaves({ from, to });
+  const leavesByEmployee = useMemo(() => {
+    const map = new Map<string, typeof employeeLeaves>();
+    for (const leave of employeeLeaves) {
+      const list = map.get(leave.employeeId) ?? [];
+      list.push(leave);
+      map.set(leave.employeeId, list);
+    }
+    return map;
+  }, [employeeLeaves]);
 
   const fuGroups = useMemo(() => {
     return groupCapacityByFuManagerProject(rows, projectHints, functionalUnits).map((fu) => {
@@ -573,10 +683,40 @@ export function AllocationTimeline({
         const members = [...membersById.values()]
           .map((member) => {
             const packed = packAllocationLanes(member.items, getSpan);
+            const personLeaves = leavesByEmployee.get(member.row.employeeId) ?? [];
+            const leaveAllocations: Allocation[] = personLeaves.map((leave) => ({
+              id: leave.id,
+              employeeId: leave.employeeId,
+              employeeName: leave.employeeName,
+              projectName:
+                [leave.leaveTypeName?.trim(), leave.note?.trim()].filter(Boolean).join(' · ') || 'Leave',
+              percentage: 0,
+              fromDate: leave.fromDate,
+              toDate: leave.toDate,
+              billable: false,
+            }));
+            const leavePacked = leaveAllocations.length
+              ? packAllocationLanes(leaveAllocations, getSpan)
+              : { lanes: [], laneCount: 0 };
+            const allocLaneCount = member.items.length > 0 ? packed.laneCount : 0;
+            const leaveLaneCount = leavePacked.lanes.length > 0 ? leavePacked.laneCount : 0;
+            const leaveBars: LeaveBar[] = leavePacked.lanes.map((lane) => ({
+              id: lane.allocation.id,
+              label: lane.allocation.projectName,
+              start: lane.start,
+              span: lane.span,
+              lane: lane.lane + allocLaneCount,
+              fromDate: lane.allocation.fromDate,
+              toDate: lane.allocation.toDate,
+            }));
             return {
               row: member.row,
               items: member.items,
-              height: timelineRowHeightPx(packed.laneCount, member.items.length > 0),
+              leaveBars,
+              height: timelineRowHeightPx(
+                Math.max(allocLaneCount + leaveLaneCount, 1),
+                allocLaneCount + leaveLaneCount > 0,
+              ),
             };
           })
           .sort((a, b) =>
@@ -605,7 +745,7 @@ export function AllocationTimeline({
         height: managers.reduce((sum, manager) => sum + manager.height, 0),
       };
     }).filter((fu): fu is NonNullable<typeof fu> => fu != null);
-  }, [rows, getSpan, projectHints, functionalUnits, rdSummaryProjects, showRdGrid]);
+  }, [rows, getSpan, projectHints, functionalUnits, rdSummaryProjects, showRdGrid, leavesByEmployee]);
 
   const directorGroups = useMemo(() => {
     const groups: { key: string; label: string; units: typeof fuGroups; height: number }[] = [];
@@ -638,13 +778,13 @@ export function AllocationTimeline({
         group.units.flatMap((fu) =>
         fu.managers.flatMap((manager) => {
           if (manager.members.length === 0) {
-            return [{ row: null, items: [] as Allocation[], height: manager.height }];
+            return [{ row: null, items: [] as Allocation[], leaveBars: [] as LeaveBar[], height: manager.height }];
           }
           const used = manager.members.reduce((sum, member) => sum + member.height, 0);
           if (manager.height <= used) return manager.members;
           return [
             ...manager.members,
-            { row: null, items: [] as Allocation[], height: manager.height - used },
+            { row: null, items: [] as Allocation[], leaveBars: [] as LeaveBar[], height: manager.height - used },
           ];
         }),
         ),
@@ -765,6 +905,25 @@ export function AllocationTimeline({
           </span>
         )}
       </div>
+      {visibleHolidays.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          <span className="font-medium text-text2">Holidays</span>
+          {visibleHolidays.map((holiday) => (
+            <span key={holiday.id} className="inline-flex items-center gap-1.5">
+              <span className="timeline-holiday inline-block h-3 w-3 rounded-sm border border-border" />
+              <span className="font-medium text-text">{holiday.name}</span>
+              <span className="text-text2">
+                {new Date(`${holiday.holidayDate}T00:00:00`).toLocaleDateString(undefined, {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })}
+                {holiday.countryName ? ` · ${holiday.countryName}` : ''}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
 
       <div
         className="flex w-full min-w-0 overflow-hidden rounded-xl border border-border bg-bg"
@@ -1089,12 +1248,13 @@ export function AllocationTimeline({
                       ? months.map((m) => m.label)
                       : weeks.map((w) => w.label)
                   }
+                  holidayLabels={holidayLabels}
                   columnTemplate={columnTemplate}
                 />
               )}
             </div>
 
-            {rowLayouts.map(({ row, items, height }, index) => {
+            {rowLayouts.map(({ row, items, height, leaveBars }, index) => {
               if (!row) {
                 return (
                   <div
@@ -1122,6 +1282,8 @@ export function AllocationTimeline({
                   days={days}
                   weeks={weeks}
                   months={months}
+                  holidayLabels={holidayLabels}
+                  leaveBars={leaveBars}
                   rangeTo={to}
                   datesSaving={datesSaving}
                   onAllocationDoubleClick={
@@ -1154,21 +1316,28 @@ export function AllocationTimeline({
 function SimpleHeader({
   labels,
   columnTemplate,
+  holidayLabels,
 }: {
   labels: string[];
   columnTemplate: string;
+  holidayLabels?: (string | undefined)[];
 }) {
   return (
     <div className="grid h-full w-full" style={{ gridTemplateColumns: columnTemplate }}>
-      {labels.map((label, i) => (
-        <div
-          key={i}
-          className="timeline-v-line flex items-center justify-center px-1 text-center text-xs font-medium text-text2 first:border-l-0"
-          title={label}
-        >
-          <span className="line-clamp-2">{label}</span>
-        </div>
-      ))}
+      {labels.map((label, i) => {
+        const holiday = holidayLabels?.[i];
+        return (
+          <div
+            key={i}
+            className={`timeline-v-line flex items-center justify-center px-1 text-center text-xs font-medium text-text2 first:border-l-0${
+              holiday ? ' timeline-holiday' : ''
+            }`}
+            title={holiday ? `${label} — ${holiday}` : label}
+          >
+            <span className="line-clamp-2">{label}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1205,10 +1374,14 @@ function DailyHeader({
         <div
           key={day.key}
           className={`py-1 text-center text-[10px] text-text2 ${i === 0 ? '' : 'timeline-v-line'}${
-            day.isWeekend ? ' timeline-weekend' : ''
+            day.holidayNames?.length
+              ? ' timeline-holiday font-semibold text-text'
+              : day.isWeekend
+                ? ' timeline-weekend'
+                : ''
           }`}
           style={{ gridColumn: i + 1, gridRow: 2 }}
-          title={day.key}
+          title={day.holidayNames?.length ? `${day.key} — ${day.holidayNames.join(', ')}` : day.key}
         >
           {showDates ? day.dayOfMonth : i % 7 === 0 ? '·' : ''}
         </div>

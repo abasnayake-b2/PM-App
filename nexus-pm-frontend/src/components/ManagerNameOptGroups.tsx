@@ -1,6 +1,15 @@
 import type { GroupedManagerNames } from '@/utils/managementRoles';
 
-export function ManagerNameOptGroups({ groups }: { groups: GroupedManagerNames }) {
+export function ManagerNameOptGroups({
+  groups,
+  onlyName,
+}: {
+  groups: GroupedManagerNames;
+  onlyName?: string;
+}) {
+  if (onlyName) {
+    return <option value={onlyName}>{onlyName}</option>;
+  }
   return (
     <>
       {groups.engineering.length > 0 && (

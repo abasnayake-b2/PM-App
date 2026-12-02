@@ -227,6 +227,17 @@ export interface Allocation {
   billable: boolean;
 }
 
+export interface EmployeeLeave {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  fromDate: string;
+  toDate: string;
+  note?: string | null;
+  leaveTypeId?: string | null;
+  leaveTypeName?: string | null;
+}
+
 export interface Capacity {
   employeeId: string;
   employeeName: string;

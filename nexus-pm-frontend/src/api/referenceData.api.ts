@@ -181,6 +181,25 @@ export async function deleteAdminWorkType(id: string): Promise<void> {
   await api.delete(`${base}/work-types/${id}`);
 }
 
+export async function fetchAdminLeaveTypes(): Promise<ReferenceItem[]> {
+  const { data } = await api.get<ReferenceItem[]>(`${base}/leave-types`);
+  return data;
+}
+
+export async function createAdminLeaveType(name: string): Promise<ReferenceItem> {
+  const { data } = await api.post<ReferenceItem>(`${base}/leave-types`, { name });
+  return data;
+}
+
+export async function updateAdminLeaveType(id: string, name: string): Promise<ReferenceItem> {
+  const { data } = await api.put<ReferenceItem>(`${base}/leave-types/${id}`, { name });
+  return data;
+}
+
+export async function deleteAdminLeaveType(id: string): Promise<void> {
+  await api.delete(`${base}/leave-types/${id}`);
+}
+
 export async function fetchAdminPmRanks(): Promise<ReferenceItem[]> {
   const { data } = await api.get<ReferenceItem[]>(`${base}/pm-ranks`);
   return data;

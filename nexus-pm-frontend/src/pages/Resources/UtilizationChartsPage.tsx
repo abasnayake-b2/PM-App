@@ -1,13 +1,14 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ManagerNameOptGroups } from '@/components/ManagerNameOptGroups';
+import { MultiStatusFilter } from '@/components/MultiStatusFilter';
 import {
   MonthlyAllocationChart,
   MonthlyAllocationLineChart,
 } from '@/components/MonthlyAllocationChart';
 import { SlideOverListPanel } from '@/components/SlideOverListPanel';
 import { useCapacity } from '@/hooks/useResources';
+import { capacityRestrictedToUnits, useManagerFunctionalUnits } from '@/hooks/useManagerFunctionalUnits';
 import { useDepartments } from '@/hooks/useEmployees';
 import { fetchRosterDesignations, fetchRosterStreams } from '@/api/rosterLookups.api';
 import { fetchEngineeringManagers, fetchTeamManagement } from '@/api/teamRoster.api';
@@ -33,7 +34,7 @@ import {
   type MonthlyAllocationPoint,
 } from '@/utils/allocationCharts';
 import type { SlideOverEntry, SlideOverGroup } from '@/utils/breakdownProjects';
-import { groupedManagerNames } from '@/utils/managementRoles';
+import { groupedManagerNames, resolveViewerManagerName } from '@/utils/managementRoles';
 import { isActiveRosterStatus } from '@/utils/rosterStatus';
 import {
   buildAllocationSummary,
@@ -150,29 +151,23 @@ export function UtilizationChartsPage() {
   const userName = useAuthStore((s) => s.user?.name);
   const { can } = usePermissions();
   const showTeamCapacity = can(P.ALLOCATIONS_VIEW);
-  const locksEmFilter =
+  const pinOwnTeam =
     showTeamCapacity &&
-    !hasOrgWideVisibility(role, orgWideVisibility) &&
     (isScopedEngineeringManagerRole(role) ||
       isDeliveryManagerRole(role) ||
-      isManagerOrAboveRole(role));
-  const isScopedManager = showTeamCapacity && !hasOrgWideVisibility(role, orgWideVisibility);
+      (isManagerOrAboveRole(role) && !hasOrgWideVisibility(role, orgWideVisibility)));
+  const locksEmFilter = pinOwnTeam;
 
   const defaults = defaultDateRange();
   const [teamFilter, setTeamFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [designationFilter, setDesignationFilter] = useState('');
-  const [engineeringManagerFilter, setEngineeringManagerFilter] = useState('');
-  const [workCategoryId, setWorkCategoryId] = useState('');
+  const [vpFilter, setVpFilter] = useState<string[]>([]);
+  const [engineeringManagerFilter, setEngineeringManagerFilter] = useState<string[]>([]);
+  const [workCategoryIds, setWorkCategoryIds] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState(defaults.from);
   const [toDate, setToDate] = useState(defaults.to);
   const [drill, setDrill] = useState<DrillPanel | null>(null);
-
-  useEffect(() => {
-    if (locksEmFilter && userName) {
-      setEngineeringManagerFilter(userName);
-    }
-  }, [locksEmFilter, userName]);
 
   const rangeReady = Boolean(fromDate && toDate && toDate >= fromDate);
   const { data: capacity, isLoading, error } = useCapacity(
@@ -183,8 +178,6 @@ export function UtilizationChartsPage() {
       team: teamFilter || undefined,
       department: departmentFilter || undefined,
       designationCode: designationFilter || undefined,
-      engineeringManager: engineeringManagerFilter || undefined,
-      workCategoryId: workCategoryId || undefined,
     },
     { enabled: showTeamCapacity && rangeReady },
   );
@@ -218,13 +211,65 @@ export function UtilizationChartsPage() {
     () => groupedManagerNames(management, engineeringManagers),
     [management, engineeringManagers],
   );
+  const viewerManagerName = useMemo(() => {
+    if (!locksEmFilter || !userName) return '';
+    return resolveViewerManagerName(
+      [
+        ...managerGroups.engineering,
+        ...managerGroups.delivery,
+        ...managerGroups.coe,
+        ...managerGroups.other,
+        ...management.map((person) => person.fullName),
+      ],
+      userName,
+    );
+  }, [locksEmFilter, userName, managerGroups, management]);
+
+  const appliedManagerDefault = useRef(false);
+  useEffect(() => {
+    if (appliedManagerDefault.current || !viewerManagerName) return;
+    appliedManagerDefault.current = true;
+    setEngineeringManagerFilter([viewerManagerName]);
+  }, [viewerManagerName]);
   const sortedWorkCategories = useMemo(
     () => [...workCategories].sort(compareByPriority),
     [workCategories],
   );
+  const managerUnits = useManagerFunctionalUnits(
+    sortedWorkCategories,
+    engineeringManagerFilter,
+    workCategoryIds,
+    setWorkCategoryIds,
+  );
+  const vpOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const row of capacity ?? []) {
+      const name = row.vpName?.trim();
+      if (name) names.add(name);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }, [capacity]);
   const rows = useMemo(
-    () => (capacity ?? []).filter((row) => isActiveRosterStatus(row.status)),
-    [capacity],
+    () =>
+      capacityRestrictedToUnits(
+        (capacity ?? []).filter((row) => {
+          if (!isActiveRosterStatus(row.status)) return false;
+          if (vpFilter.length > 0 && !vpFilter.includes((row.vpName ?? '').trim())) return false;
+          if (
+            engineeringManagerFilter.length > 0 &&
+            !engineeringManagerFilter.some(
+              (name) => name.trim().toLowerCase() === (row.engineeringManagerName ?? '').trim().toLowerCase(),
+            )
+          ) {
+            return false;
+          }
+          return true;
+        }),
+        managerUnits.unitIds,
+        fromDate,
+        toDate,
+      ),
+    [capacity, vpFilter, engineeringManagerFilter, managerUnits.unitIds, fromDate, toDate],
   );
   const points = useMemo(
     () => (rangeReady ? monthlyAllocationSeries(rows, fromDate, toDate) : []),
@@ -233,9 +278,9 @@ export function UtilizationChartsPage() {
   const unitGrid = useMemo(() => {
     if (!rangeReady) return null;
     const catalog = (
-      workCategoryId
-        ? sortedWorkCategories.filter((category) => category.id === workCategoryId)
-        : sortedWorkCategories
+      workCategoryIds.length
+        ? managerUnits.options.filter((category) => workCategoryIds.includes(category.id))
+        : managerUnits.options
     ).map((category) => ({
       name: category.name,
       managers: (category.engineeringManagers ?? []).map((manager) => ({
@@ -244,7 +289,7 @@ export function UtilizationChartsPage() {
       })),
     }));
     return monthlyFunctionalUnitGrid(rows, fromDate, toDate, catalog);
-  }, [rangeReady, rows, fromDate, toDate, workCategoryId, sortedWorkCategories]);
+  }, [rangeReady, rows, fromDate, toDate, workCategoryIds, managerUnits.options]);
   const summary = useMemo(
     () => (rangeReady ? buildAllocationSummary(rows, fromDate, toDate) : null),
     [rows, fromDate, toDate, rangeReady],
@@ -384,7 +429,7 @@ export function UtilizationChartsPage() {
         dates.
       </p>
 
-      <div className="mt-4 flex flex-wrap items-end gap-4 rounded-xl border border-border bg-bg2 p-4">
+      <div className="relative z-30 mt-4 flex flex-wrap items-end gap-4 rounded-xl border border-border bg-bg2 p-4">
         <label className="text-sm">
           <span className="text-text2">From</span>
           <input
@@ -450,35 +495,47 @@ export function UtilizationChartsPage() {
             ))}
           </select>
         </label>
-        <label className="text-sm">
-          <span className="text-text2">Manager</span>
-          <select
-            value={engineeringManagerFilter}
-            onChange={(e) => setEngineeringManagerFilter(e.target.value)}
-            disabled={locksEmFilter}
-            className={`${fieldClass} min-w-[12rem] max-w-[18rem] disabled:opacity-70`}
-          >
-            <option value="">
-              {isScopedManager && !locksEmFilter ? 'Your EM team' : 'All managers'}
-            </option>
-            <ManagerNameOptGroups groups={managerGroups} />
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="text-text2">Functional unit</span>
-          <select
-            value={workCategoryId}
-            onChange={(e) => setWorkCategoryId(e.target.value)}
-            className={`${fieldClass} min-w-[14rem]`}
-          >
-            <option value="">All functional units</option>
-            {sortedWorkCategories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.sortOrder != null ? `${category.sortOrder}. ${category.name}` : category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <MultiStatusFilter
+          fieldLabel="VP"
+          allLabel="All VPs"
+          menuLabel="VPs"
+          noun="VP"
+          plural="VPs"
+          className="z-30"
+          statuses={vpOptions.map((name) => ({ id: name, name }))}
+          selectedIds={vpFilter}
+          onChange={setVpFilter}
+        />
+        <MultiStatusFilter
+          fieldLabel="Manager"
+          allLabel="All managers"
+          menuLabel="Managers"
+          noun="manager"
+          plural="managers"
+          className="z-30"
+          statuses={[
+            ...managerGroups.engineering,
+            ...managerGroups.delivery,
+            ...managerGroups.coe,
+            ...managerGroups.other,
+          ].map((name) => ({ id: name, name }))}
+          selectedIds={engineeringManagerFilter}
+          onChange={setEngineeringManagerFilter}
+        />
+        <MultiStatusFilter
+          fieldLabel="Functional unit"
+          allLabel={managerUnits.restricted ? 'My functional units' : 'All functional units'}
+          menuLabel="Functional units"
+          noun="functional unit"
+          plural="functional units"
+          className="z-30"
+          statuses={managerUnits.options.map((category) => ({
+            id: category.id,
+            name: category.sortOrder != null ? `${category.sortOrder}. ${category.name}` : category.name,
+          }))}
+          selectedIds={workCategoryIds}
+          onChange={setWorkCategoryIds}
+        />
       </div>
 
       {!rangeReady && (

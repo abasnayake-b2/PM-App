@@ -181,6 +181,20 @@ function issueMatchesSearch(issue: Issue, query: string): boolean {
   return key.includes(q) || title.includes(q) || description.includes(q) || id.includes(q);
 }
 
+function issueOptionFromAllocation(allocation: Allocation): Issue {
+  return {
+    id: allocation.issueId ?? '',
+    title: allocation.issueTitle ?? allocation.issueDisplayKey ?? 'RD',
+    displayKey: allocation.issueDisplayKey,
+    projectId: allocation.projectId ?? '',
+    issueTypeId: '',
+    priorityId: '',
+    statusId: '',
+    statusName: allocation.issueStatusName,
+    statusSequence: allocation.issueStatusSequence,
+  };
+}
+
 function projectOptionFromAllocation(allocation: Allocation): Project {
   return {
     id: allocation.projectId ?? '',
@@ -243,7 +257,11 @@ export function ResourceIssueAllocateForm({
   const [toDate, setToDate] = useState(editingAllocation?.toDate ?? '');
   const [percentage, setPercentage] = useState(editingAllocation?.percentage ?? 50);
   const [dismissedError, setDismissedError] = useState(false);
-  const skipCascade = useRef(true);
+  const prevTaskCategoryId = useRef(taskCategoryId);
+  const prevEngineeringManager = useRef(engineeringManager);
+  const prevWorkCategoryId = useRef(workCategoryId);
+  const prevProjectId = useRef(projectId);
+  const prevIssueId = useRef(issueId);
 
   const { data: engineeringManagers = [] } = useQuery({
     queryKey: ['engineering-managers'],
@@ -310,13 +328,20 @@ export function ResourceIssueAllocateForm({
     taskCategoryId === OTHER_TASK_CATEGORY_ID || isNonProjectCategory(selectedCategory?.name);
 
   const functionalUnits = useMemo(() => {
-    const units = nonProject ? emWorkCategories : [...workCategories].sort(compareByPriority);
+    const units = engineeringManager ? emWorkCategories : [];
     if (workCategoryId && !units.some((category) => category.id === workCategoryId)) {
       const extra = workCategories.find((category) => category.id === workCategoryId);
       if (extra) return [extra, ...units];
+      const savedName =
+        editingAllocation?.workCategoryId === workCategoryId
+          ? editingAllocation.workCategoryName?.trim()
+          : '';
+      if (savedName) {
+        return [{ id: workCategoryId, name: savedName, sortOrder: -1 }, ...units];
+      }
     }
     return units;
-  }, [nonProject, emWorkCategories, workCategories, workCategoryId]);
+  }, [engineeringManager, emWorkCategories, workCategories, workCategoryId, editingAllocation]);
 
   const taskCategoryOptions = useMemo(() => {
     const options = taskCategories.map((category) => ({ value: category.id, label: category.name }));
@@ -375,8 +400,9 @@ export function ResourceIssueAllocateForm({
     if (!isEdit || !editingAllocation?.issueId) return filtered;
     if (filtered.some((issue) => issue.id === editingAllocation.issueId)) return filtered;
     const existing = (issuesPage?.content ?? []).find((issue) => issue.id === editingAllocation.issueId);
-    if (existing && issueMatchesSearch(existing, issueSearch)) {
-      return [existing, ...filtered];
+    const saved = existing ?? issueOptionFromAllocation(editingAllocation);
+    if (issueMatchesSearch(saved, issueSearch)) {
+      return [saved, ...filtered];
     }
     return filtered;
   }, [issuesPage, issueSearch, isEdit, editingAllocation]);
@@ -477,7 +503,8 @@ export function ResourceIssueAllocateForm({
   }, [isEdit, isScopedManager, userName, defaultEm, row.employeeId]);
 
   useEffect(() => {
-    if (skipCascade.current) return;
+    if (prevTaskCategoryId.current === taskCategoryId) return;
+    prevTaskCategoryId.current = taskCategoryId;
     setProjectId('');
     setIssueId('');
     setIssueSearch('');
@@ -490,7 +517,8 @@ export function ResourceIssueAllocateForm({
   }, [taskCategoryId]);
 
   useEffect(() => {
-    if (skipCascade.current) return;
+    if (prevEngineeringManager.current === engineeringManager) return;
+    prevEngineeringManager.current = engineeringManager;
     setProjectId('');
     setIssueId('');
     setIssueSearch('');
@@ -502,7 +530,13 @@ export function ResourceIssueAllocateForm({
   }, [engineeringManager]);
 
   useEffect(() => {
-    if (skipCascade.current) return;
+    if (workCategoryId || emWorkCategories.length !== 1) return;
+    setWorkCategoryId(emWorkCategories[0].id);
+  }, [emWorkCategories, workCategoryId]);
+
+  useEffect(() => {
+    if (prevWorkCategoryId.current === workCategoryId) return;
+    prevWorkCategoryId.current = workCategoryId;
     setProjectId('');
     setIssueId('');
     setIssueSearch('');
@@ -513,7 +547,8 @@ export function ResourceIssueAllocateForm({
   }, [workCategoryId]);
 
   useEffect(() => {
-    if (skipCascade.current) return;
+    if (prevProjectId.current === projectId) return;
+    prevProjectId.current = projectId;
     setIssueId('');
     setIssueSearch('');
     setProjectTaskId('');
@@ -523,7 +558,8 @@ export function ResourceIssueAllocateForm({
   }, [projectId]);
 
   useEffect(() => {
-    if (skipCascade.current) return;
+    if (prevIssueId.current === issueId) return;
+    prevIssueId.current = issueId;
     setRdTaskId('');
     setProjectTaskId('');
     setAddingProjectTask(false);
@@ -531,15 +567,12 @@ export function ResourceIssueAllocateForm({
   }, [issueId]);
 
   useEffect(() => {
-    skipCascade.current = false;
-  }, []);
-
-  useEffect(() => {
+    if (issuesLoading) return;
     if (isEdit && issueId === editingAllocation?.issueId) return;
     if (issueId && !availableIssues.some((issue) => issue.id === issueId)) {
       setIssueId('');
     }
-  }, [availableIssues, issueId, isEdit, editingAllocation?.issueId]);
+  }, [availableIssues, issueId, isEdit, editingAllocation?.issueId, issuesLoading]);
 
   useEffect(() => {
     if (overlapLoading) return;
@@ -656,9 +689,7 @@ export function ResourceIssueAllocateForm({
             !engineeringManager
               ? 'Select an engineering manager first…'
               : functionalUnits.length === 0
-                ? nonProject
-                  ? 'No functional units for this manager…'
-                  : 'No functional units configured…'
+                ? 'No functional units for this manager…'
                 : 'Select functional unit…'
           }
           options={[

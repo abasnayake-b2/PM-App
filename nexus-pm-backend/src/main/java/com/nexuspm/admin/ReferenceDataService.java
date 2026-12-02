@@ -20,6 +20,8 @@ import com.nexuspm.lookup.repository.FunctionalUnitCategoryRepository;
 import com.nexuspm.lookup.repository.WorkCategoryDirectorRepository;
 import com.nexuspm.lookup.repository.IssueStatusRepository;
 import com.nexuspm.lookup.repository.IssueTypeRepository;
+import com.nexuspm.lookup.entity.LeaveType;
+import com.nexuspm.lookup.repository.LeaveTypeRepository;
 import com.nexuspm.lookup.repository.PmRankRepository;
 import com.nexuspm.lookup.repository.ProjectCategoryRepository;
 import com.nexuspm.lookup.repository.PriorityRepository;
@@ -72,6 +74,7 @@ public class ReferenceDataService {
     private final StreamRepository streamRepository;
     private final WorkTypeRepository workTypeRepository;
     private final SkillRepository skillRepository;
+    private final LeaveTypeRepository leaveTypeRepository;
     private final PmRankRepository pmRankRepository;
     private final DeploymentEngineerRankRepository deploymentEngineerRankRepository;
     private final ProjectCategoryRepository projectCategoryRepository;
@@ -903,6 +906,51 @@ public class ReferenceDataService {
     @Transactional
     public void deleteSkill(UUID id) {
         skillRepository.deleteById(id);
+    }
+
+    @Cacheable(cacheNames = CacheNames.LEAVE_TYPES, key = "'all'")
+    @Transactional(readOnly = true)
+    public List<LeaveType> listLeaveTypes() {
+        return auditNameEnricher.enrichAll(leaveTypeRepository.findAllByOrderBySortOrderAscNameAsc());
+    }
+
+    @CacheEvict(cacheNames = CacheNames.LEAVE_TYPES, allEntries = true)
+    @Transactional
+    public LeaveType createLeaveType(String name) {
+        String trimmed = name.trim();
+        if (leaveTypeRepository.findByNameIgnoreCase(trimmed).isPresent()) {
+            throw new BusinessException("DUPLICATE", "Leave type already exists", 400);
+        }
+        LeaveType type = new LeaveType();
+        type.setId(UUID.randomUUID());
+        type.setName(trimmed);
+        type.setSortOrder(nextSortOrder(
+                leaveTypeRepository.findTopByOrderBySortOrderDesc().map(LeaveType::getSortOrder).orElse(0)));
+        return auditNameEnricher.enrich(leaveTypeRepository.save(type));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.LEAVE_TYPES, allEntries = true)
+    @Transactional
+    public LeaveType updateLeaveType(UUID id, String name) {
+        LeaveType type = leaveTypeRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("NOT_FOUND", "Leave type not found", 404));
+        String trimmed = name.trim();
+        leaveTypeRepository.findByNameIgnoreCase(trimmed)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    throw new BusinessException("DUPLICATE", "Leave type already exists", 400);
+                });
+        type.setName(trimmed);
+        return auditNameEnricher.enrich(leaveTypeRepository.save(type));
+    }
+
+    @CacheEvict(cacheNames = CacheNames.LEAVE_TYPES, allEntries = true)
+    @Transactional
+    public void deleteLeaveType(UUID id) {
+        if (!leaveTypeRepository.existsById(id)) {
+            throw new BusinessException("NOT_FOUND", "Leave type not found", 404);
+        }
+        leaveTypeRepository.deleteById(id);
     }
 
     @Cacheable(cacheNames = CacheNames.PM_RANKS, key = "'all'")

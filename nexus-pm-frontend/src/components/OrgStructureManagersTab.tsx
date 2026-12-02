@@ -2,15 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { useTeamManagement } from '@/hooks/useTeamRoster';
 import type { TeamManagement } from '@/api/teamRoster.api';
-import { partitionManagementRoster } from '@/utils/managementRoles';
+import { isDeploymentEngineeringManagerRole, partitionManagementRoster } from '@/utils/managementRoles';
 import { downloadRosterExcel, downloadRosterPdf } from '@/utils/orgStructureRosterExport';
 import { isActiveRosterStatus } from '@/utils/rosterStatus';
 
 const HEADERS = ['#', 'Name', 'Role', 'First name', 'Last name', 'Supervisor', 'Status'];
 const EXPORT_HEADERS = ['#', 'Category', ...HEADERS.slice(1)];
 
+type LeadershipGroupKey =
+  | keyof ReturnType<typeof partitionManagementRoster>
+  | 'deploymentSupport';
+
 const SECTIONS: {
-  key: keyof ReturnType<typeof partitionManagementRoster>;
+  key: LeadershipGroupKey;
   title: string;
   description: string;
   empty: string;
@@ -32,6 +36,12 @@ const SECTIONS: {
     title: 'Engineering Managers',
     description: 'Software engineering managers, SEM / Sr SEM, and similar engineering management roles.',
     empty: 'No engineering manager records yet.',
+  },
+  {
+    key: 'deploymentSupport',
+    title: 'Deployment Support Engineering Managers',
+    description: 'Deployment Support Engineering Manager roles.',
+    empty: 'No deployment support engineering manager records yet.',
   },
   {
     key: 'delivery',
@@ -153,7 +163,21 @@ export function OrgStructureManagersTab() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const groups = useMemo(() => partitionManagementRoster(rows), [rows]);
+  const groups = useMemo(() => {
+    const partitioned = partitionManagementRoster(rows);
+    const deploymentSupport: TeamManagement[] = [];
+    const takeDeploymentSupport = (row: TeamManagement) => {
+      if (!isDeploymentEngineeringManagerRole(row.roleTitle)) return false;
+      deploymentSupport.push(row);
+      return true;
+    };
+    return {
+      ...partitioned,
+      engineering: partitioned.engineering.filter((row) => !takeDeploymentSupport(row)),
+      other: partitioned.other.filter((row) => !takeDeploymentSupport(row)),
+      deploymentSupport,
+    };
+  }, [rows]);
 
   const visibleSections = useMemo(
     () => SECTIONS.filter((section) => section.key !== 'other' || groups.other.length > 0),

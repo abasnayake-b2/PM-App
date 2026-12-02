@@ -6,6 +6,7 @@ export type RefTab =
   | 'streams'
   | 'designations'
   | 'work-types'
+  | 'leave-types'
   | 'pm-ranks'
   | 'deployment-engineer-ranks'
   | 'skills'
@@ -50,6 +51,7 @@ function detailFields(tab: RefTab, item: ReferenceItem): { label: string; value?
         { label: 'Type', value: item.management ? 'Management' : 'Employee' },
       ];
     case 'work-types':
+    case 'leave-types':
     case 'pm-ranks':
     case 'deployment-engineer-ranks':
     case 'project-categories':

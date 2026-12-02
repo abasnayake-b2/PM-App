@@ -500,6 +500,10 @@ html[data-glass='on'][data-theme='espresso'] {
     background: var(--timeline-weekend-bg);
   }
 
+  .timeline-holiday {
+    background: color-mix(in srgb, #d97706 32%, var(--bg));
+  }
+
   /* Org chart connectors — visible T-junction tree lines */
   .org-chart {
     --org-line: color-mix(in srgb, var(--text) 55%, var(--border));

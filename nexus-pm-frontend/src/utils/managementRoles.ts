@@ -45,6 +45,13 @@ export function partitionManagersByType<T extends { id: string; roleTitle: strin
   return { engineering, delivery, coe, other };
 }
 
+/** Roster spelling of the signed-in manager, or their login name when the roster has no exact match. */
+export function resolveViewerManagerName(candidates: string[], viewerName?: string | null): string {
+  const target = viewerName?.trim().toLowerCase();
+  if (!target) return '';
+  return candidates.find((name) => name.trim().toLowerCase() === target) ?? viewerName!.trim();
+}
+
 export type GroupedManagerNames = {
   engineering: string[];
   delivery: string[];

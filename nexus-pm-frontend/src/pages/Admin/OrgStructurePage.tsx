@@ -82,8 +82,9 @@ export function OrgStructurePage() {
         ) : section === 'managers' ? (
           <section className="min-w-0">
             <p className="mb-4 text-sm text-text2">
-              Leadership roster grouped by C-level, VP, Engineering Managers, Delivery Managers, and
-              COE Managers. View and download (Excel / PDF).
+              Leadership roster grouped by C-level, VP, Engineering Managers, Deployment Support
+              Engineering Managers, Delivery Managers, and COE Managers. View and download (Excel /
+              PDF).
             </p>
             <OrgStructureManagersTab />
           </section>

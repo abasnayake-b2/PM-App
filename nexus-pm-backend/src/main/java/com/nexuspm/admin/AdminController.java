@@ -9,6 +9,7 @@ import com.nexuspm.lookup.entity.DeploymentEngineerRank;
 import com.nexuspm.lookup.entity.FunctionalUnitCategory;
 import com.nexuspm.lookup.entity.IssueStatus;
 import com.nexuspm.lookup.entity.IssueType;
+import com.nexuspm.lookup.entity.LeaveType;
 import com.nexuspm.lookup.entity.PmRank;
 import com.nexuspm.lookup.entity.ProjectCategory;
 import com.nexuspm.lookup.entity.Priority;
@@ -54,7 +55,7 @@ public class AdminController {
     }
 
     @GetMapping("/holidays")
-    @PreAuthorize("@perm.can('ADMIN_VIEW')")
+    @PreAuthorize("isAuthenticated()")
     public List<HolidayResponse> listHolidays() {
         return adminService.listHolidays();
     }
@@ -268,6 +269,32 @@ public class AdminController {
     @PreAuthorize("@perm.can('REFERENCE_DELETE')")
     public void deleteSkill(@PathVariable UUID id) {
         referenceDataService.deleteSkill(id);
+    }
+
+    @GetMapping("/reference/leave-types")
+    @PreAuthorize("@perm.can('REFERENCE_VIEW')")
+    public List<LeaveType> listLeaveTypes() {
+        return referenceDataService.listLeaveTypes();
+    }
+
+    @PostMapping("/reference/leave-types")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@perm.can('REFERENCE_CREATE')")
+    public LeaveType createLeaveType(@Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.createLeaveType(request.getName());
+    }
+
+    @PutMapping("/reference/leave-types/{id}")
+    @PreAuthorize("@perm.can('REFERENCE_UPDATE')")
+    public LeaveType updateLeaveType(@PathVariable UUID id, @Valid @RequestBody ReferenceNameRequest request) {
+        return referenceDataService.updateLeaveType(id, request.getName());
+    }
+
+    @DeleteMapping("/reference/leave-types/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@perm.can('REFERENCE_DELETE')")
+    public void deleteLeaveType(@PathVariable UUID id) {
+        referenceDataService.deleteLeaveType(id);
     }
 
     @GetMapping("/reference/pm-ranks")

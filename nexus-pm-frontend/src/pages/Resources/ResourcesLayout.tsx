@@ -27,7 +27,7 @@ export function ResourcesLayout() {
       </div>
 
       <nav className="-mb-px mt-6 flex flex-wrap gap-6 border-b border-border">
-        <NavLink to="/resources" end className={tabClass}>
+        <NavLink to="/resources/utilization" className={tabClass}>
           Utilization
         </NavLink>
         <NavLink to="/resources/timeline" className={tabClass}>
@@ -36,11 +36,11 @@ export function ResourcesLayout() {
         <NavLink to="/resources/summary" className={tabClass}>
           Summary
         </NavLink>
-        <NavLink to="/resources/charts" className={tabClass}>
-          Charts
-        </NavLink>
         <NavLink to="/resources/history" className={tabClass}>
           History
+        </NavLink>
+        <NavLink to="/resources/leave" className={tabClass}>
+          Leave
         </NavLink>
       </nav>
 

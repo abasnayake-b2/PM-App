@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { Download, GanttChart, LayoutGrid, Table, Upload, Users } from 'lucide-react';
@@ -7,6 +8,7 @@ import { ResourceAllocationCard } from '@/components/ResourceAllocationCard';
 import { ResourceAllocationGrid } from '@/components/ResourceAllocationGrid';
 import { TeamMemberPanel } from '@/components/TeamMemberPanel';
 import { useCapacity, useAllocations, useUpdateAllocation } from '@/hooks/useResources';
+import { capacityRestrictedToUnits, useManagerFunctionalUnits } from '@/hooks/useManagerFunctionalUnits';
 import { useDepartments } from '@/hooks/useEmployees';
 import { exportCapacityTimeline, importCapacityTimeline } from '@/api/resources.api';
 import { fetchRosterDesignations, fetchRosterStreams } from '@/api/rosterLookups.api';
@@ -16,17 +18,45 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { usePermissions } from '@/hooks/usePermissions';
 import { P } from '@/utils/permissions';
 import { isManagerOrAboveRole, hasOrgWideVisibility, isScopedEngineeringManagerRole, isDeliveryManagerRole } from '@/utils/orgRoles';
-import { fetchProjectTypes, fetchWorkCategories } from '@/api/lookup.api';
+import { fetchProjectTypes, fetchWorkCategories, type WorkCategory } from '@/api/lookup.api';
 import { averageAllocatedPct, defaultDateRange, todayLocalIso } from '@/utils/allocationUi';
 import type { FunctionalUnitAssignment } from '@/utils/capacityGroups';
-import { directorsFromManagerReportingLine, groupedManagerNames } from '@/utils/managementRoles';
+import { directorsFromManagerReportingLine, groupedManagerNames, resolveViewerManagerName } from '@/utils/managementRoles';
 import { isActiveRosterStatus } from '@/utils/rosterStatus';
-import { ManagerNameOptGroups } from '@/components/ManagerNameOptGroups';
+import { MultiStatusFilter } from '@/components/MultiStatusFilter';
+import { UtilizationChartsPage } from '@/pages/Resources/UtilizationChartsPage';
 import type { Capacity } from '@/types';
 
 type ViewMode = 'cards' | 'grid' | 'timeline';
+type UtilizationSection = 'allocation' | 'monthly' | 'charts';
 
-export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeline' } = {}) {
+const UTILIZATION_SECTIONS: { id: UtilizationSection; label: string; description: string }[] = [
+  { id: 'allocation', label: 'Allocation', description: 'Team allocation for the selected dates' },
+  { id: 'monthly', label: 'Monthly', description: 'Allocation for each month in the range' },
+  { id: 'charts', label: 'Charts', description: 'Allocated and not allocated by month' },
+];
+
+function reportsToUnit(row: Capacity, category: WorkCategory): boolean {
+  const name = (row.engineeringManagerName ?? '').trim().toLowerCase();
+  return (category.engineeringManagers ?? []).some((manager) => {
+    if (row.engineeringManagerManagementId && manager.id === row.engineeringManagerManagementId) {
+      return true;
+    }
+    return name.length > 0 && manager.name.trim().toLowerCase() === name;
+  });
+}
+
+/** Keep engineers allocated to the unit, and engineers with no allocation on that manager's unit. */
+function engineerStaysOnUnits(row: Capacity, categories: WorkCategory[], unitIds: Set<string>): boolean {
+  const period = row.periodAllocations ?? row.allocations ?? [];
+  if (period.some((allocation) => allocation.workCategoryId != null && unitIds.has(allocation.workCategoryId))) {
+    return true;
+  }
+  if (period.length > 0) return false;
+  return categories.some((category) => unitIds.has(category.id) && reportsToUnit(row, category));
+}
+
+export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeline' | 'monthly' } = {}) {
   const role = useAuthStore((s) => s.user?.role);
   const orgWideVisibility = useAuthStore((s) => s.user?.orgWideVisibility);
   const { can } = usePermissions();
@@ -36,33 +66,39 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
   const canEditAllocations =
     isManagerOrAboveRole(role) && (can(P.ALLOCATIONS_CREATE) || can(P.ALLOCATIONS_UPDATE));
   const showProfileLink = isManagerOrAboveRole(role);
-  const locksEmFilter =
+  const pinOwnTeam =
     showTeamCapacity &&
-    !hasOrgWideVisibility(role, orgWideVisibility) &&
-    (isScopedEngineeringManagerRole(role) || isDeliveryManagerRole(role) || isManagerOrAboveRole(role));
-  const isScopedManager = showTeamCapacity && !hasOrgWideVisibility(role, orgWideVisibility);
+    (isScopedEngineeringManagerRole(role) ||
+      isDeliveryManagerRole(role) ||
+      (isManagerOrAboveRole(role) && !hasOrgWideVisibility(role, orgWideVisibility)));
+  const locksEmFilter = pinOwnTeam;
   const userName = useAuthStore((s) => s.user?.name);
 
   const defaults = defaultDateRange();
-  const [view, setView] = useState<ViewMode>(variant === 'timeline' ? 'timeline' : 'cards');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sectionParam = searchParams.get('section');
+  const section: UtilizationSection =
+    variant === 'full' && (sectionParam === 'monthly' || sectionParam === 'charts') ? sectionParam : 'allocation';
+  const [view, setView] = useState<ViewMode>(variant === 'timeline' ? 'timeline' : 'grid');
   const timelineOnly = variant === 'timeline';
+  const monthlyOnly = variant === 'monthly' || section === 'monthly';
+  const setSection = (next: UtilizationSection) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'allocation') params.delete('section');
+    else params.set('section', next);
+    setSearchParams(params, { replace: true });
+  };
   const [teamFilter, setTeamFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [designationFilter, setDesignationFilter] = useState('');
-  const [engineeringManagerFilter, setEngineeringManagerFilter] = useState('');
+  const [vpFilter, setVpFilter] = useState<string[]>([]);
+  const [engineeringManagerFilter, setEngineeringManagerFilter] = useState<string[]>([]);
   const [projectTypeId, setProjectTypeId] = useState('');
-  const [workCategoryId, setWorkCategoryId] = useState('');
+  const [workCategoryIds, setWorkCategoryIds] = useState<string[]>([]);
   const [nameSearch, setNameSearch] = useState('');
   const deferredNameSearch = useDeferredValue(nameSearch);
   const userId = useAuthStore((s) => s.user?.userId);
 
-  useEffect(() => {
-    // Only lock EM filter to the viewer's own name for EM/manager roles — not for engineers
-    // (backend already scopes engineers to their EM team).
-    if (locksEmFilter && userName) {
-      setEngineeringManagerFilter(userName);
-    }
-  }, [locksEmFilter, userName]);
   const [fromDate, setFromDate] = useState(defaults.from);
   const [toDate, setToDate] = useState(defaults.to);
   const [selectedRow, setSelectedRow] = useState<Capacity | null>(null);
@@ -84,14 +120,20 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
     team: teamFilter || undefined,
     department: departmentFilter || undefined,
     designationCode: designationFilter || undefined,
-    engineeringManager: engineeringManagerFilter || undefined,
     name: deferredNameSearch.trim() || undefined,
-    workCategoryId: workCategoryId || undefined,
   };
 
   const { data: capacity, isLoading, error } = useCapacity(capacityParams, {
     enabled: showTeamCapacity,
   });
+  const vpOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const row of capacity ?? []) {
+      const name = row.vpName?.trim();
+      if (name) names.add(name);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }, [capacity]);
   const { data: departments = [] } = useDepartments(showTeamCapacity);
   const { data: streams = [] } = useQuery({
     queryKey: ['roster-streams'],
@@ -127,9 +169,38 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
     () => groupedManagerNames(management, engineeringManagers),
     [management, engineeringManagers],
   );
+  const viewerManagerName = useMemo(() => {
+    if (!locksEmFilter || !userName) return '';
+    return resolveViewerManagerName(
+      [
+        ...managerGroups.engineering,
+        ...managerGroups.delivery,
+        ...managerGroups.coe,
+        ...managerGroups.other,
+        ...management.map((person) => person.fullName),
+      ],
+      userName,
+    );
+  }, [locksEmFilter, userName, managerGroups, management]);
+
+  const appliedManagerDefault = useRef(false);
+  useEffect(() => {
+    if (appliedManagerDefault.current || !viewerManagerName) return;
+    appliedManagerDefault.current = true;
+    setEngineeringManagerFilter([viewerManagerName]);
+  }, [viewerManagerName]);
+  const managerUnits = useManagerFunctionalUnits(
+    workCategories,
+    engineeringManagerFilter,
+    workCategoryIds,
+    setWorkCategoryIds,
+  );
+  const timelineUnitOptions = workCategoryIds.length
+    ? managerUnits.options.filter((category) => workCategoryIds.includes(category.id))
+    : managerUnits.options;
   const functionalUnits = useMemo<FunctionalUnitAssignment[]>(
     () =>
-      workCategories.map((category) => {
+      timelineUnitOptions.map((category) => {
         const managers = (category.engineeringManagers ?? []).map((manager) => ({
           id: manager.id,
           name: manager.name,
@@ -147,7 +218,7 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
               }));
         return { name: category.name, managers, directors };
       }),
-    [workCategories, management],
+    [timelineUnitOptions, management],
   );
   const linkedEmployeeId = selectedRow?.employeeId;
   const { data: assignedIssues, isLoading: assignedIssuesLoading } = useIssues(
@@ -162,8 +233,27 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
   const filteredCapacity = useMemo(() => {
     if (!capacity) return [];
     const sortKey = (value?: string) => (value?.trim() ? value.trim().toLowerCase() : '\uffff');
-    return capacity
-      .filter((row) => isActiveRosterStatus(row.status))
+    const scopeIds = managerUnits.unitIds;
+    const scopeCategories = timelineUnitOptions.length > 0 ? timelineUnitOptions : managerUnits.options;
+    const selectedManagers = new Set(
+      engineeringManagerFilter.map((name) => name.trim().toLowerCase()).filter(Boolean),
+    );
+    const active = capacity.filter((row) => {
+      if (!isActiveRosterStatus(row.status)) return false;
+      if (vpFilter.length > 0 && !vpFilter.includes((row.vpName ?? '').trim())) return false;
+      if (
+        selectedManagers.size > 0 &&
+        !selectedManagers.has((row.engineeringManagerName ?? '').trim().toLowerCase())
+      ) {
+        return false;
+      }
+      return true;
+    });
+    const visible = scopeIds
+      ? active.filter((row) => engineerStaysOnUnits(row, scopeCategories, scopeIds))
+      : active;
+    const scoped = capacityRestrictedToUnits(visible, scopeIds, fromDate, toDate);
+    return scoped
       .sort(
         (a, b) =>
           sortKey(a.engineeringManagerName).localeCompare(sortKey(b.engineeringManagerName)) ||
@@ -184,7 +274,7 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
           overAllocated: pct > 100,
         };
       });
-  }, [capacity, projectTypeId, fromDate, toDate]);
+  }, [capacity, vpFilter, engineeringManagerFilter, timelineUnitOptions, managerUnits.unitIds, managerUnits.options, projectTypeId, fromDate, toDate]);
 
   const selectedEmployeeCapacity = useMemo(() => {
     if (!selectedRow) return null;
@@ -195,7 +285,11 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
     setExportError(null);
     setExporting(true);
     try {
-      await exportCapacityTimeline(capacityParams);
+      await exportCapacityTimeline({
+        ...capacityParams,
+        engineeringManager: engineeringManagerFilter.length === 1 ? engineeringManagerFilter[0] : undefined,
+        workCategoryId: workCategoryIds.length === 1 ? workCategoryIds[0] : undefined,
+      });
     } catch {
       setExportError('Failed to export timeline Excel.');
     } finally {
@@ -268,8 +362,31 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
 
   return (
     <div className="min-w-0 max-w-full">
-      <div className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-bg2 p-4">
-        {!timelineOnly && (
+      {!timelineOnly && variant === 'full' && (
+        <div className="card mb-4 flex flex-wrap items-center gap-2 px-3 py-3">
+          {UTILIZATION_SECTIONS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSection(tab.id)}
+              className={`rounded-lg border px-3 py-2 text-left transition ${
+                section === tab.id
+                  ? 'border-accent/40 bg-accent-muted text-accent'
+                  : 'border-border bg-bg2 text-text2 hover:text-text'
+              }`}
+            >
+              <div className="text-sm font-semibold">{tab.label}</div>
+              <div className="text-xs">{tab.description}</div>
+            </button>
+          ))}
+        </div>
+      )}
+      {section === 'charts' ? (
+        <UtilizationChartsPage />
+      ) : (
+      <div>
+      <div className="relative z-30 flex flex-wrap items-end gap-4 rounded-xl border border-border bg-bg2 p-4">
+        {!timelineOnly && !monthlyOnly && (
         <div className="flex rounded-lg border border-border p-0.5">
           <button
             type="button"
@@ -365,20 +482,34 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
           </select>
         </label>
 
-        <label className="text-sm">
-          <span className="text-text2">Manager</span>
-          <select
-            value={engineeringManagerFilter}
-            onChange={(e) => setEngineeringManagerFilter(e.target.value)}
-            disabled={locksEmFilter}
-            className="mt-1 block min-w-[12rem] max-w-[18rem] rounded-lg border border-border bg-bg3 px-3 py-2 text-sm disabled:opacity-70"
-          >
-            <option value="">
-              {isScopedManager && !locksEmFilter ? 'Your EM team' : 'All managers'}
-            </option>
-            <ManagerNameOptGroups groups={managerGroups} />
-          </select>
-        </label>
+        <MultiStatusFilter
+          fieldLabel="VP"
+          allLabel="All VPs"
+          menuLabel="VPs"
+          noun="VP"
+          plural="VPs"
+          className="z-30"
+          statuses={vpOptions.map((name) => ({ id: name, name }))}
+          selectedIds={vpFilter}
+          onChange={setVpFilter}
+        />
+
+        <MultiStatusFilter
+          fieldLabel="Manager"
+          allLabel="All managers"
+          menuLabel="Managers"
+          noun="manager"
+          plural="managers"
+          className="z-30"
+          statuses={[
+            ...managerGroups.engineering,
+            ...managerGroups.delivery,
+            ...managerGroups.coe,
+            ...managerGroups.other,
+          ].map((name) => ({ id: name, name }))}
+          selectedIds={engineeringManagerFilter}
+          onChange={setEngineeringManagerFilter}
+        />
 
         <label className="text-sm">
           <span className="text-text2">Project type</span>
@@ -396,21 +527,17 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
           </select>
         </label>
 
-        <label className="text-sm">
-          <span className="text-text2">Functional unit</span>
-          <select
-            value={workCategoryId}
-            onChange={(e) => setWorkCategoryId(e.target.value)}
-            className="mt-1 block min-w-[14rem] rounded-lg border border-border bg-bg3 px-3 py-2 text-sm"
-          >
-            <option value="">All functional units</option>
-            {workCategories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <MultiStatusFilter
+          fieldLabel="Functional unit"
+          allLabel={managerUnits.restricted ? 'My functional units' : 'All functional units'}
+          menuLabel="Functional units"
+          noun="functional unit"
+          plural="functional units"
+          className="z-30"
+          statuses={managerUnits.options.map((category) => ({ id: category.id, name: category.name }))}
+          selectedIds={workCategoryIds}
+          onChange={setWorkCategoryIds}
+        />
 
         <label className="text-sm">
           <span className="text-text2">From</span>
@@ -474,8 +601,9 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
       </div>
 
       <p className="mt-2 text-xs text-text3">
-        Allocated % is the average daily load over the selected From–To dates. Available % = max(0, 100 −
-        allocated).
+        {monthlyOnly
+          ? 'Each month is the average daily allocation for the days of that month inside the selected From–To range. Total is the average across the whole range.'
+          : 'Allocated % is the average daily load over the selected From–To dates. Available % = max(0, 100 − allocated).'}
       </p>
 
       {exportError && <p className="mt-3 text-sm text-danger">{exportError}</p>}
@@ -514,13 +642,14 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
         </div>
       )}
 
-      {!isLoading && !error && view === 'grid' && filteredCapacity.length > 0 && (
+      {!isLoading && !error && (monthlyOnly || view === 'grid') && filteredCapacity.length > 0 && (
         <div className="mt-6">
           <ResourceAllocationGrid
             rows={filteredCapacity}
             rangeFrom={fromDate}
             rangeTo={toDate}
-            workCategoryId={workCategoryId || undefined}
+            monthly={monthlyOnly}
+            workCategoryId={workCategoryIds.length === 1 ? workCategoryIds[0] : undefined}
             functionalUnits={functionalUnits}
             onSelect={(row) => {
               setPanelEditAllocationId(null);
@@ -596,6 +725,8 @@ export function ResourcesPage({ variant = 'full' }: { variant?: 'full' | 'timeli
             }}
           />
         </div>
+      )}
+      </div>
       )}
     </div>
   );

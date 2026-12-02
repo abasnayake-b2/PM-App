@@ -90,6 +90,43 @@ export function averageAllocatedPct(
   return Math.round(sum / dayCount);
 }
 
+export interface AllocationMonth {
+  key: string;
+  label: string;
+  from: string;
+  to: string;
+}
+
+/** Calendar months that overlap an inclusive From–To window, clipped to that window. */
+export function allocationMonths(rangeFrom: string, rangeTo: string): AllocationMonth[] {
+  if (!rangeFrom || !rangeTo || rangeTo < rangeFrom) return [];
+  const start = new Date(`${rangeFrom}T00:00:00`);
+  const end = new Date(`${rangeTo}T00:00:00`);
+  const months: AllocationMonth[] = [];
+  let year = start.getFullYear();
+  let month = start.getMonth();
+  const endYear = end.getFullYear();
+  const endMonth = end.getMonth();
+  while (year < endYear || (year === endYear && month <= endMonth)) {
+    const key = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const monthStart = `${key}-01`;
+    const monthEnd = lastDayOfMonthKey(key);
+    const from = monthStart < rangeFrom ? rangeFrom : monthStart;
+    const to = monthEnd > rangeTo ? rangeTo : monthEnd;
+    const label = new Date(year, month, 1).toLocaleDateString('en-US', {
+      month: 'short',
+      year: 'numeric',
+    });
+    months.push({ key, label, from, to });
+    month += 1;
+    if (month > 11) {
+      month = 0;
+      year += 1;
+    }
+  }
+  return months;
+}
+
 /**
  * Capacity for the Resources date-range view.
  * Prefer period allocations + optional From–To; never show today's snapshot % when the period is empty.
@@ -427,6 +464,8 @@ export interface TimelineDay {
   monthLabel: string;
   /** Saturday or Sunday */
   isWeekend: boolean;
+  /** Holiday names that fall on this day, from the admin holiday calendar. */
+  holidayNames?: string[];
 }
 
 export interface TimelineWeek {

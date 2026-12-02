@@ -20,6 +20,10 @@ import {
   createAdminWorkType,
   updateAdminWorkType,
   deleteAdminWorkType,
+  fetchAdminLeaveTypes,
+  createAdminLeaveType,
+  updateAdminLeaveType,
+  deleteAdminLeaveType,
   fetchAdminPmRanks,
   createAdminPmRank,
   updateAdminPmRank,
@@ -97,6 +101,7 @@ const REF_TABS: { key: RefTab; label: string; addLabel?: string }[] = [
   { key: 'designations', label: 'Designations' },
   { key: 'work-types', label: 'NTP/GBL' },
   { key: 'skills', label: 'Skills' },
+  { key: 'leave-types', label: 'Leave types', addLabel: 'Leave type' },
   { key: 'pm-ranks', label: 'Project Manager rank', addLabel: 'Project Manager rank' },
   {
     key: 'deployment-engineer-ranks',
@@ -152,6 +157,7 @@ function gridColumns(tab: RefTab): GridColumn[] {
         { key: 'management', header: 'Type', render: (i) => (i.management ? 'Management' : 'Employee') },
       ];
     case 'work-types':
+    case 'leave-types':
     case 'pm-ranks':
     case 'deployment-engineer-ranks':
     case 'project-categories':
@@ -297,6 +303,7 @@ function useRefQuery(tab: RefTab) {
     streams: fetchAdminStreams,
     designations: fetchAdminDesignations,
     'work-types': fetchAdminWorkTypes,
+    'leave-types': fetchAdminLeaveTypes,
     'pm-ranks': fetchAdminPmRanks,
     'deployment-engineer-ranks': fetchAdminDeploymentEngineerRanks,
     'project-categories': fetchAdminProjectCategories,
@@ -430,6 +437,7 @@ function ReferenceFormFields({
       {(tab === 'departments' ||
         tab === 'streams' ||
         tab === 'work-types' ||
+        tab === 'leave-types' ||
         tab === 'pm-ranks' ||
         tab === 'deployment-engineer-ranks' ||
         tab === 'project-categories' ||
@@ -623,6 +631,7 @@ export function AdminReferenceSection() {
     const list = search ? items.filter((item) => itemSearchText(item).includes(q)) : [...items];
     if (
       tab === 'work-categories' ||
+      tab === 'leave-types' ||
       tab === 'pm-ranks' ||
       tab === 'deployment-engineer-ranks' ||
       tab === 'project-categories'
@@ -650,6 +659,7 @@ export function AdminReferenceSection() {
     qc.invalidateQueries({ queryKey: ['project-categories'] });
     qc.invalidateQueries({ queryKey: ['functional-unit-categories'] });
     qc.invalidateQueries({ queryKey: ['work-categories'] });
+    qc.invalidateQueries({ queryKey: ['leave-types'] });
   };
 
   const saveFromForm = async (fd: FormData, itemId?: string) => {
@@ -678,6 +688,8 @@ export function AdminReferenceSection() {
             );
       case 'work-types':
         return itemId ? updateAdminWorkType(itemId, name) : createAdminWorkType(name);
+      case 'leave-types':
+        return itemId ? updateAdminLeaveType(itemId, name) : createAdminLeaveType(name);
       case 'pm-ranks':
         return itemId ? updateAdminPmRank(itemId, name) : createAdminPmRank(name);
       case 'deployment-engineer-ranks':
@@ -801,6 +813,8 @@ export function AdminReferenceSection() {
           return deleteAdminDesignation(id);
         case 'work-types':
           return deleteAdminWorkType(id);
+        case 'leave-types':
+          return deleteAdminLeaveType(id);
         case 'pm-ranks':
           return deleteAdminPmRank(id);
         case 'deployment-engineer-ranks':
@@ -866,6 +880,7 @@ export function AdminReferenceSection() {
       {canImportReference &&
         tab !== 'skills' &&
         tab !== 'work-types' &&
+        tab !== 'leave-types' &&
         tab !== 'pm-ranks' &&
         tab !== 'deployment-engineer-ranks' &&
         tab !== 'project-categories' &&

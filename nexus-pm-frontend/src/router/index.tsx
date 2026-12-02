@@ -18,8 +18,8 @@ import { ResourcesLayout } from '@/pages/Resources/ResourcesLayout';
 import { ResourcesPage } from '@/pages/Resources/ResourcesPage';
 import { UtilizationTimelinePage } from '@/pages/Resources/UtilizationTimelinePage';
 import { UtilizationSummaryPage } from '@/pages/Resources/UtilizationSummaryPage';
-import { UtilizationChartsPage } from '@/pages/Resources/UtilizationChartsPage';
 import { AllocationHistoryPage } from '@/pages/Resources/AllocationHistoryPage';
+import { EmployeeLeavePage } from '@/pages/Resources/EmployeeLeavePage';
 import { TeamPage } from '@/pages/Team/TeamPage';
 import { TeamLayout } from '@/pages/Team/TeamLayout';
 import { ManagementPage } from '@/pages/Team/ManagementPage';
@@ -61,11 +61,14 @@ export function AppRouter() {
             <Route path="/issues/new" element={<IssueCreatePage />} />
             <Route path="/issues/:id" element={<IssueDetailPage />} />
             <Route path="/resources" element={<ResourcesLayout />}>
-              <Route index element={<ResourcesPage />} />
+              <Route index element={<Navigate to="timeline" replace />} />
+              <Route path="utilization" element={<ResourcesPage />} />
+              <Route path="monthly" element={<Navigate to="/resources/utilization?section=monthly" replace />} />
               <Route path="timeline" element={<UtilizationTimelinePage />} />
               <Route path="summary" element={<UtilizationSummaryPage />} />
-              <Route path="charts" element={<UtilizationChartsPage />} />
+              <Route path="charts" element={<Navigate to="/resources/utilization?section=charts" replace />} />
               <Route path="history" element={<AllocationHistoryPage />} />
+              <Route path="leave" element={<EmployeeLeavePage />} />
             </Route>
             <Route path="/reports" element={<Navigate to="/" replace />} />
             <Route path="/resources/:id" element={<ResourceDetailPage />} />

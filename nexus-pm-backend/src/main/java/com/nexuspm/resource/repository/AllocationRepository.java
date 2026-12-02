@@ -115,6 +115,57 @@ public interface AllocationRepository extends JpaRepository<Allocation, UUID> {
     @Query("""
             SELECT a FROM Allocation a
             JOIN FETCH a.employee e
+            LEFT JOIN FETCH e.department
+            LEFT JOIN FETCH e.designation
+            LEFT JOIN FETCH a.project p
+            LEFT JOIN FETCH p.projectType
+            LEFT JOIN FETCH p.workCategory
+            LEFT JOIN FETCH a.issue i
+            LEFT JOIN FETCH i.status
+            LEFT JOIN FETCH i.release r
+            LEFT JOIN FETCH a.projectTask pt
+            LEFT JOIN FETCH a.rdIssueTask rt
+            LEFT JOIN FETCH a.nonProjectTask npt
+            LEFT JOIN FETCH a.taskType
+            LEFT JOIN FETCH a.taskCategory
+            LEFT JOIN FETCH a.workCategory
+            WHERE a.fromDate <= :rangeEnd
+              AND (a.toDate IS NULL OR a.toDate >= :rangeStart)
+              AND a.deleted = false
+              AND (i.id IS NULL OR i.deleted = false)
+              AND e.id IN :employeeIds
+            ORDER BY e.lastName, e.firstName, p.name, i.title
+            """)
+    List<Allocation> findInRangeForEmployees(
+            LocalDate rangeStart, LocalDate rangeEnd, Collection<UUID> employeeIds);
+
+    @Query("""
+            SELECT a FROM Allocation a
+            JOIN FETCH a.employee e
+            LEFT JOIN FETCH a.project p
+            LEFT JOIN FETCH p.projectType
+            LEFT JOIN FETCH p.workCategory
+            LEFT JOIN FETCH a.issue i
+            LEFT JOIN FETCH i.status
+            LEFT JOIN FETCH i.release r
+            LEFT JOIN FETCH a.projectTask pt
+            LEFT JOIN FETCH a.rdIssueTask rt
+            LEFT JOIN FETCH a.nonProjectTask npt
+            LEFT JOIN FETCH a.taskType
+            LEFT JOIN FETCH a.taskCategory
+            LEFT JOIN FETCH a.workCategory
+            WHERE e.id IN :employeeIds
+              AND a.fromDate <= :asOf
+              AND (a.toDate IS NULL OR a.toDate >= :asOf)
+              AND a.deleted = false
+              AND (i.id IS NULL OR i.deleted = false)
+            ORDER BY e.lastName, e.firstName, p.name, i.title
+            """)
+    List<Allocation> findActiveForEmployees(Collection<UUID> employeeIds, LocalDate asOf);
+
+    @Query("""
+            SELECT a FROM Allocation a
+            JOIN FETCH a.employee e
             LEFT JOIN FETCH a.project p
             LEFT JOIN FETCH p.projectType
             LEFT JOIN FETCH p.workCategory

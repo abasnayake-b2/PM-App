@@ -9,6 +9,10 @@ import {
   createAllocation,
   updateAllocation,
   deleteAllocation,
+  fetchEmployeeLeaves,
+  createEmployeeLeave,
+  updateEmployeeLeave,
+  deleteEmployeeLeave,
   type AllocationQueryParams,
   type CreateAllocationPayload,
   type UpdateAllocationPayload,
@@ -90,6 +94,52 @@ export function useDeleteAllocation(issueId?: string, projectId?: string) {
   return useMutation({
     mutationFn: deleteAllocation,
     onSuccess: () => invalidateAllocationQueries(queryClient, projectId),
+  });
+}
+
+export function useEmployeeLeaves(
+  params: { employeeId?: string; from?: string; to?: string } = {},
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: ['employee-leaves', params],
+    queryFn: () => fetchEmployeeLeaves(params),
+    enabled: options.enabled !== false,
+  });
+}
+
+export function useCreateEmployeeLeave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createEmployeeLeave,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['employee-leaves'] }),
+  });
+}
+
+export function useUpdateEmployeeLeave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: {
+        employeeId: string;
+        fromDate: string;
+        toDate: string;
+        note?: string;
+      };
+    }) => updateEmployeeLeave(id, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['employee-leaves'] }),
+  });
+}
+
+export function useDeleteEmployeeLeave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteEmployeeLeave,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['employee-leaves'] }),
   });
 }
 

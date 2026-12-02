@@ -13,6 +13,7 @@ import com.nexuspm.project.repository.ProjectHealthLogRepository;
 import com.nexuspm.project.repository.ProjectManagerLinkRepository;
 import com.nexuspm.project.repository.ProjectRepository;
 import com.nexuspm.resource.repository.AllocationRepository;
+import com.nexuspm.resource.repository.EmployeeLeaveRepository;
 import com.nexuspm.resource.repository.TaskRepository;
 import com.nexuspm.resource.repository.TimeLogRepository;
 import com.nexuspm.shared.audit.repository.AuditLogRepository;
@@ -33,6 +34,7 @@ import java.util.UUID;
 public class EmployeeCleanupService {
 
     private final AllocationRepository allocationRepository;
+    private final EmployeeLeaveRepository employeeLeaveRepository;
     private final TimeLogRepository timeLogRepository;
     private final NotificationRepository notificationRepository;
     private final ProjectAccessRepository projectAccessRepository;
@@ -61,6 +63,7 @@ public class EmployeeCleanupService {
         List<UUID> ids = employeeIds.stream().distinct().toList();
 
         allocationRepository.deleteByEmployeeIdIn(ids);
+        employeeLeaveRepository.deleteByEmployeeIdIn(ids);
         timeLogRepository.deleteByEmployeeIdIn(ids);
         notificationRepository.deleteByEmployeeIdIn(ids);
         projectAccessRepository.deleteByEmployeeIdIn(ids);
